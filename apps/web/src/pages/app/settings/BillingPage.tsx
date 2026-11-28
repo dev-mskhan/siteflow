@@ -163,8 +163,8 @@ export const BillingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Trial CTA: Show when user has no billing and flow=trial OR state=none */}
-            {(flow === 'trial' || state === 'none') && (
+            {/* Trial CTA: Only show when there is genuinely no active billing */}
+            {state === 'none' && (
               <button
                 onClick={onProvision}
                 disabled={provisioning}
