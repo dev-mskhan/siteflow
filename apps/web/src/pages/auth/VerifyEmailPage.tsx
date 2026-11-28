@@ -8,7 +8,7 @@
  *  4. If no token in URL → redirects to /verify-email/pending.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { AuthLayout } from '../../components/layout/AuthLayout';
@@ -32,6 +32,7 @@ export const VerifyEmailPage: React.FC = () => {
 
   const [verifyState, setVerifyState] = useState<VerifyState>('verifying');
   const [errorMessage, setErrorMessage] = useState('');
+  const hasVerified = useRef(false);
 
   const [verifyEmail] = useVerifyEmailMutation();
   // Re-fetch /me after verification so emailVerified flag updates in Redux
@@ -42,6 +43,12 @@ export const VerifyEmailPage: React.FC = () => {
       navigate('/verify-email/pending', { replace: true });
       return;
     }
+
+    // Prevent double execution (React 18 Strict Mode runs effects twice)
+    if (hasVerified.current) {
+      return;
+    }
+    hasVerified.current = true;
 
     const run = async () => {
       try {
@@ -67,9 +74,7 @@ export const VerifyEmailPage: React.FC = () => {
     };
 
     run();
-    // Run once on mount only
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [token, navigate, verifyEmail, refetchMe, dispatch, inviteToken]);
 
   return (
     <AuthLayout showPanel={false}>

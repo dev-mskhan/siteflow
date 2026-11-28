@@ -8,7 +8,7 @@
  *  - Sign out and try a different account
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MailOpen, RefreshCw } from 'lucide-react';
 import { useForm } from 'react-hook-form';
@@ -32,6 +32,13 @@ export const VerifyEmailPendingPage: React.FC = () => {
 
   const [resend, { isLoading: resending }] = useResendVerificationMutation();
   const [logout] = useLogoutMutation();
+
+  // Redirect if email is already verified
+  useEffect(() => {
+    if (user?.emailVerified) {
+      navigate('/onboarding', { replace: true });
+    }
+  }, [user?.emailVerified, navigate]);
 
   const { handleSubmit } = useForm<ResendVerificationInput>({
     resolver: zodResolver(resendVerificationSchema),

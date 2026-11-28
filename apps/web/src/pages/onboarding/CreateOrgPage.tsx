@@ -86,10 +86,23 @@ export const CreateOrgPage: React.FC = () => {
         slug: data.slug || undefined,
       }).unwrap();
       dispatch(orgContextCleared());
-      // If user came from /pricing with a plan, send them to billing pre-selecting that plan
-      const billingDest = planParam
-        ? `/org/${result.organization.id}/settings/billing?plan=${planParam}`
-        : `/org/${result.organization.id}/dashboard`;
+      
+      // Determine destination based on plan selection
+      let billingDest: string;
+      if (!planParam) {
+        // No plan → go to dashboard
+        billingDest = `/org/${result.organization.id}/dashboard`;
+      } else if (planParam === 'trial') {
+        // Trial → show trial CTA
+        billingDest = `/org/${result.organization.id}/settings/billing?flow=trial`;
+      } else if (['starter', 'professional', 'enterprise'].includes(planParam)) {
+        // Paid plan → trigger checkout flow
+        billingDest = `/org/${result.organization.id}/settings/billing?flow=checkout&plan=${planParam}`;
+      } else {
+        // Fallback
+        billingDest = `/org/${result.organization.id}/dashboard`;
+      }
+      
       navigate(billingDest, { replace: true });
     } catch {
       // Handled via error state

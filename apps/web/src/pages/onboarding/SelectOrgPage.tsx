@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, Building2, Plus } from 'lucide-react';
 import { AuthLayout } from '../../components/layout/AuthLayout';
 import { useListOrgsQuery } from '../../features/org/orgApi';
@@ -12,11 +12,30 @@ export const SelectOrgPage: React.FC = () => {
   const dispatch = useAppDispatch();
   const { user } = useAuth();
   const { data, isLoading } = useListOrgsQuery();
+  const [searchParams] = useSearchParams();
+  const planParam = searchParams.get('plan');
   const orgs = data?.organizations ?? [];
 
   const handleSelect = (orgId: string) => {
     dispatch(orgContextCleared());
-    navigate(`/org/${orgId}/dashboard`, { replace: true });
+    
+    // Determine destination based on plan selection
+    let destination: string;
+    if (!planParam) {
+      // No plan → go to dashboard
+      destination = `/org/${orgId}/dashboard`;
+    } else if (planParam === 'trial') {
+      // Trial → show trial CTA
+      destination = `/org/${orgId}/settings/billing?flow=trial`;
+    } else if (['starter', 'professional', 'enterprise'].includes(planParam)) {
+      // Paid plan → trigger checkout flow
+      destination = `/org/${orgId}/settings/billing?flow=checkout&plan=${planParam}`;
+    } else {
+      // Fallback
+      destination = `/org/${orgId}/dashboard`;
+    }
+    
+    navigate(destination, { replace: true });
   };
 
   return (
@@ -70,7 +89,7 @@ export const SelectOrgPage: React.FC = () => {
 
         <div className="border-t border-[var(--hairline-2)] pt-5">
           <Link
-            to="/onboarding/create-org"
+            to={`/onboarding/create-org${planParam ? `?plan=${planParam}` : ''}`}
             className="inline-flex items-center gap-2 text-sm font-medium text-[var(--ink)] underline underline-offset-4 hover:opacity-60 transition-opacity"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={2} />

@@ -8,7 +8,7 @@
  *  - Customer portal link
  *  - Invoice history
  */
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { CreditCard, ExternalLink, FileText, Zap, Crown, Building2, AlertTriangle, CheckCircle } from 'lucide-react';
 import {
@@ -65,6 +65,8 @@ export const BillingPage: React.FC = () => {
   const [createCheckout, { isLoading: checkingOut }] = useCreateCheckoutSessionMutation();
   const [createPortal, { isLoading: portaling }] = useCreatePortalSessionMutation();
 
+  const [autoCheckoutTriggered, setAutoCheckoutTriggered] = useState(false);
+
   const onCheckout = async () => {
     // Ensure we never try to checkout with 'trial' - shouldn't happen with UI flow, but TypeScript guard
     if (selectedPlan === 'trial') {
@@ -101,6 +103,22 @@ export const BillingPage: React.FC = () => {
   const state = billing?.billingState ?? 'none';
   const banner = STATE_BANNER[state] ?? STATE_BANNER.none;
   const BannerIcon = banner.icon;
+
+  // Auto-trigger checkout when flow=checkout and no subscription exists
+  useEffect(() => {
+    if (
+      flow === 'checkout' && 
+      !isLoading && 
+      billing && 
+      state === 'none' && 
+      !billing.subscription && 
+      !checkingOut && 
+      !autoCheckoutTriggered
+    ) {
+      setAutoCheckoutTriggered(true);
+      onCheckout();
+    }
+  }, [flow, isLoading, billing, state, checkingOut, autoCheckoutTriggered]);
 
   // Human-readable state summary line
   const stateSummary = (): string => {

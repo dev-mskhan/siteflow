@@ -37,8 +37,8 @@ export default defineConfig({
     // Screenshots on failure
     screenshot: 'only-on-failure',
     
-    // Video on failure
-    video: 'retain-on-failure',
+    // Disable video (requires ffmpeg)
+    video: 'off',
     
     // Longer action timeout for Stripe redirects
     actionTimeout: 30 * 1000,
@@ -47,12 +47,14 @@ export default defineConfig({
     navigationTimeout: 60 * 1000,
   },
 
-  // Projects - Only Chrome for real Stripe testing
+  // Projects - Use system Chrome browser
   projects: [
     {
       name: 'chromium',
       use: { 
         ...devices['Desktop Chrome'],
+        // Use system Chrome instead of downloading Chromium
+        channel: 'chrome',
         // Use headed mode to see real browser (helps debug Stripe flow)
         headless: process.env.CI ? true : false,
       },
@@ -62,7 +64,7 @@ export default defineConfig({
   // Web server configuration
   webServer: {
     command: 'pnpm dev',
-    url: 'http://localhost:5173',
+    url: 'http://localhost:3001',
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000,
   },
