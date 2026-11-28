@@ -13,12 +13,11 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { AuthLayout } from '../../components/layout/AuthLayout';
 import { InlineAlert } from '../../components/ui/InlineAlert';
-import { useVerifyEmailMutation } from '../../features/auth/authApi';
+import { useVerifyEmailMutation, useLazyGetMeQuery } from '../../features/auth/authApi';
 import { useAppDispatch } from '../../app/store';
 import { authUserLoaded } from '../../features/auth/authSlice';
 import { useAuth } from '../../features/auth/useAuth';
 import { getServerError } from '../../lib/authErrors';
-import { useGetMeQuery } from '../../features/auth/authApi';
 
 type VerifyState = 'verifying' | 'success' | 'error';
 
@@ -35,8 +34,7 @@ export const VerifyEmailPage: React.FC = () => {
   const hasVerified = useRef(false);
 
   const [verifyEmail] = useVerifyEmailMutation();
-  // Re-fetch /me after verification so emailVerified flag updates in Redux
-  const { refetch: refetchMe } = useGetMeQuery(undefined, { skip: verifyState !== 'success' });
+  const [fetchMe] = useLazyGetMeQuery();
 
   useEffect(() => {
     if (!token) {
@@ -55,7 +53,7 @@ export const VerifyEmailPage: React.FC = () => {
         await verifyEmail({ token }).unwrap();
         setVerifyState('success');
         // Refresh user in Redux so emailVerified: true
-        const result = await refetchMe();
+        const result = await fetchMe();
         if (result.data?.user) {
           dispatch(authUserLoaded(result.data.user));
         }
@@ -74,7 +72,7 @@ export const VerifyEmailPage: React.FC = () => {
     };
 
     run();
-  }, [token, navigate, verifyEmail, refetchMe, dispatch, inviteToken]);
+  }, [token, navigate, verifyEmail, fetchMe, dispatch, inviteToken]);
 
   return (
     <AuthLayout showPanel={false}>
