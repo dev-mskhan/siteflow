@@ -6,7 +6,7 @@
  * Change role / remove: inline dropdown per row.
  * Last-PM guard: 422 from server → shown as toast.
  */
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { UserPlus, ChevronDown, Trash2, X } from 'lucide-react';
 import {
@@ -20,6 +20,7 @@ import { ProjectRoleBadge } from '../../../components/project/ProjectRoleBadge';
 import { CustomSelect } from '../../../components/ui/CustomSelect';
 import { InlineAlert } from '../../../components/ui/InlineAlert';
 import { useToast } from '../../../components/ui/Toast';
+import { useClickOutside } from '../../../hooks/useClickOutside';
 import {
   toastErrorMessage,
   getServerError,
@@ -65,6 +66,9 @@ const MemberRow: React.FC<{
   const [removeMember, { isLoading: removing }] = useRemoveProjectMemberMutation();
 
   const inlineErr = isInlineError(updateError) ? getServerError(updateError) : null;
+
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const menuRef = useClickOutside<HTMLDivElement>(closeMenu, menuOpen);
 
   const handleRoleChange = async (role: ProjectRole) => {
     try {
@@ -114,7 +118,7 @@ const MemberRow: React.FC<{
 
       {/* Actions dropdown (hidden for self) */}
       {!isCurrentUser && (
-        <div className="relative shrink-0">
+        <div ref={menuRef} className="relative shrink-0">
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}

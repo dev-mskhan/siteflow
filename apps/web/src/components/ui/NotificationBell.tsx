@@ -5,7 +5,7 @@
  * This component only reads connectionStatus from Redux to show the live/offline
  * indicator — it does NOT create its own EventSource.
  */
-import React, { useRef, useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { Bell, Check, CheckCheck, Wifi, WifiOff } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -19,6 +19,7 @@ import {
 } from '../../features/notification/notificationApi';
 import type { NotificationRecord } from '../../features/notification/notificationApi';
 import type { RootState } from '../../app/store';
+import { useClickOutside } from '../../hooks/useClickOutside';
 
 // ── Event type → human-readable label ────────────────────────────────────────
 function eventLabel(eventType: string): string {
@@ -104,7 +105,9 @@ function relativeTime(iso: string): string {
 export const NotificationBell: React.FC = () => {
   const { orgId } = useParams<{ orgId: string }>();
   const [open, setOpen] = useState(false);
-  const panelRef = useRef<HTMLDivElement>(null);
+
+  const closePanel = useCallback(() => setOpen(false), []);
+  const panelRef = useClickOutside<HTMLDivElement>(closePanel, open);
 
   // Read SSE status from Redux — AppLayout.tsx owns the connection.
   const sseStatus = useSelector((s: RootState) => s.sseNotification.connectionStatus);
@@ -139,18 +142,6 @@ export const NotificationBell: React.FC = () => {
       .unwrap()
       .catch(() => null);
   };
-
-  // Close panel on outside click
-  React.useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [open]);
 
   return (
     <div className="relative" ref={panelRef}>

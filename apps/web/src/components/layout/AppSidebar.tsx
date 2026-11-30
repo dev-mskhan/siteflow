@@ -6,7 +6,7 @@
  * and a live plan summary card in the footer).
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -529,6 +529,8 @@ const SidebarPlanFooter: React.FC = () => {
   );
 };
 
+import { useClickOutside } from '../../hooks/useClickOutside';
+
 // ─── Org switcher ──────────────────────────────────────────────────────────────
 
 const OrgSwitcher: React.FC = () => {
@@ -539,6 +541,9 @@ const OrgSwitcher: React.FC = () => {
   const { data } = useListOrgsQuery();
   const [open, setOpen] = useState(false);
 
+  const close = useCallback(() => setOpen(false), []);
+  const containerRef = useClickOutside<HTMLDivElement>(close, open);
+
   const orgs = data?.organizations ?? [];
   const activePlanLabel = isExpired
     ? 'Expired'
@@ -547,7 +552,7 @@ const OrgSwitcher: React.FC = () => {
       : PLAN_DISPLAY_NAMES[planId];
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}

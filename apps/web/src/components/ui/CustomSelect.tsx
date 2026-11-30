@@ -18,6 +18,7 @@ import React, {
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn } from '../../lib/cn';
+import { useClickOutside } from '../../hooks/useClickOutside';
 
 /* ─── Types ──────────────────────────────────────────────────────────────── */
 
@@ -89,23 +90,12 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   const [open, setOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState<number>(-1);
 
-  const containerRef = useRef<HTMLDivElement>(null);
+  const closeDropdown = useCallback(() => setOpen(false), []);
+  const containerRef = useClickOutside<HTMLDivElement>(closeDropdown, open);
   const listRef = useRef<HTMLUListElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   const selectedOption = options.find((o) => o.value === value);
-
-  /* ── Close on outside click ─────────────────────────────────────────── */
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [open]);
 
   /* ── Scroll focused item into view ─────────────────────────────────── */
   useEffect(() => {
