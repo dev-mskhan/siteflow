@@ -50,11 +50,23 @@ export const AuthCompletePage: React.FC = () => {
 
     if (data?.user) {
       dispatch(authUserLoaded(data.user));
+      const pendingInviteToken = sessionStorage.getItem('pendingInviteToken');
 
       if (!data.user.emailVerified) {
-        navigate('/verify-email/pending', { replace: true });
+        navigate(
+          pendingInviteToken
+            ? `/verify-email/pending?invite=${pendingInviteToken}`
+            : '/verify-email/pending',
+          { replace: true },
+        );
         return;
       }
+
+      if (pendingInviteToken) {
+        navigate(`/invitations/${pendingInviteToken}`, { replace: true });
+        return;
+      }
+
       // OnboardingRouter will redirect to /onboarding/create-org if no org exists
       navigate('/onboarding', { replace: true });
     }

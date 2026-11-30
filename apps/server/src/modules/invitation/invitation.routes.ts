@@ -9,6 +9,7 @@ import {
   handleResendInvitation,
   handleGetInvitationPreview,
   handleAcceptInvitation,
+  handleRegisterWithInvitation,
 } from './invitation.handler.js';
 import {
   createInvitationSchemaDoc,
@@ -55,6 +56,23 @@ export const invitationRoutes: FastifyPluginAsync = async (fastify) => {
       },
     },
     handleAcceptInvitation,
+  );
+
+  // Public invite-scoped registration — creates user (verified by invite token possession),
+  // adds membership to the inviting org, and sets session cookies atomically.
+  fastify.post(
+    '/invitations/:token/register',
+    {
+      config: {
+        rateLimit: { max: 10, timeWindow: '15 minutes' },
+      },
+      onSend: (_request, reply, _payload, done) => {
+        reply.header('Referrer-Policy', 'no-referrer');
+        reply.header('Cache-Control', 'no-store');
+        done();
+      },
+    },
+    handleRegisterWithInvitation,
   );
 
   // Org-scoped invitation management routes

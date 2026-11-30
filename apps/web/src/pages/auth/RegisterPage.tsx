@@ -11,7 +11,11 @@ import { GoogleButton } from '../../components/ui/GoogleButton';
 import { AuthDivider } from '../../components/ui/AuthDivider';
 import { InlineAlert } from '../../components/ui/InlineAlert';
 import { useRegisterMutation } from '../../features/auth/authApi';
-import { useGetInvitationPreviewQuery } from '../../features/org/invitationApi';
+import {
+  useGetInvitationPreviewQuery,
+  useRegisterWithInvitationMutation,
+} from '../../features/org/invitationApi';
+import { baseApi } from '../../services/baseApi';
 import { useAppDispatch } from '../../app/store';
 import { authUserLoaded } from '../../features/auth/authSlice';
 import { useAuth } from '../../features/auth/useAuth';
@@ -50,7 +54,13 @@ export const RegisterPage: React.FC = () => {
   });
   const invitePreview = invitePreviewData?.invitation;
 
-  const [registerUser, { isLoading, error }] = useRegisterMutation();
+  const [registerUser, { isLoading: isStandardLoading, error: standardError }] =
+    useRegisterMutation();
+  const [registerWithInvitation, { isLoading: isInviteLoading, error: inviteError }] =
+    useRegisterWithInvitationMutation();
+
+  const isLoading = isStandardLoading || isInviteLoading;
+  const error = inviteToken ? inviteError : standardError;
 
   const {
     register,
@@ -75,15 +85,24 @@ export const RegisterPage: React.FC = () => {
 
   const onSubmit = async (data: RegisterInput) => {
     try {
+      if (inviteToken) {
+        const result = await registerWithInvitation({
+          token: inviteToken,
+          body: data,
+        }).unwrap();
+        sessionStorage.removeItem('pendingInviteToken');
+        dispatch(authUserLoaded(result.user));
+        dispatch(baseApi.util.invalidateTags(['Organization']));
+        navigate(`/org/${result.organizationId}`, { replace: true });
+        return;
+      }
+
       const result = await registerUser(data).unwrap();
       dispatch(authUserLoaded(result.user));
-      // Persist invite token so VerifyEmailPage can read it after the email link is clicked
-      if (inviteToken) sessionStorage.setItem('pendingInviteToken', inviteToken);
-      // Registration always requires email verification; preserve plan/invite intent
+      // Registration always requires email verification; preserve plan intent
       let dest = '/verify-email/pending';
       const params = new URLSearchParams();
       if (planParam) params.set('plan', planParam);
-      if (inviteToken) params.set('invite', inviteToken);
       if (params.toString()) dest += `?${params.toString()}`;
       navigate(dest, { replace: true });
     } catch (requestError) {

@@ -7,6 +7,11 @@ export const OnboardingRouter: React.FC = () => {
   const { data, isLoading, isError } = useListOrgsQuery();
   const [searchParams] = useSearchParams();
   const planParam = searchParams.get('plan');
+  const pendingInviteToken = sessionStorage.getItem('pendingInviteToken');
+
+  if (pendingInviteToken) {
+    return <Navigate to={`/invitations/${pendingInviteToken}`} replace />;
+  }
 
   if (isLoading) {
     return (

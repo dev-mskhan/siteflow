@@ -1,9 +1,11 @@
 // apps/server/src/modules/invitation/invitation.handler.ts
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { registerSchema } from '@siteflow/shared';
 import { InvitationService } from './invitation.service.js';
 import { createSuccessResponse } from '../../shared/response.js';
 import { createInvitationSchema } from './invitation.validation.js';
+import { setAuthCookies } from '../auth/auth.handler.js';
 
 const invitationService = new InvitationService();
 
@@ -72,6 +74,27 @@ export async function handleAcceptInvitation(request: FastifyRequest, reply: Fas
   return reply.send(
     createSuccessResponse({
       message: 'Invitation accepted successfully',
+      organizationId: result.organizationId,
+    }),
+  );
+}
+
+export async function handleRegisterWithInvitation(request: FastifyRequest, reply: FastifyReply) {
+  const { token } = request.params as { token: string };
+  const body = registerSchema.parse(request.body);
+
+  const result = await invitationService.registerAndAcceptInvitation(
+    token,
+    body,
+    request.ip,
+    request.headers['user-agent'],
+  );
+
+  setAuthCookies(reply, result.accessToken, result.refreshToken);
+
+  return reply.status(201).send(
+    createSuccessResponse({
+      user: result.user,
       organizationId: result.organizationId,
     }),
   );

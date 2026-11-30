@@ -20,6 +20,7 @@
  *   POST accept → authenticate only (no org context)
  */
 import { baseApi } from '../../services/baseApi';
+import type { UserDTO } from '../auth/authSlice';
 
 export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'EXPIRED' | 'CANCELLED';
 
@@ -52,6 +53,10 @@ interface MessageResponse { message: string }
 export interface AcceptInvitationResponse {
   message: string;
   organizationId?: string;
+}
+export interface RegisterWithInvitationResponse {
+  user: UserDTO;
+  organizationId: string;
 }
 export interface InvitationPreviewDTO {
   organizationName: string;
@@ -122,6 +127,19 @@ export const invitationApi = baseApi.injectEndpoints({
       invalidatesTags: ['Organization'],
     }),
 
+    registerWithInvitation: b.mutation<RegisterWithInvitationResponse, {
+      token: string;
+      body: { email: string; password: string; firstName: string; lastName: string };
+    }>({
+      query: ({ token, body }) => ({
+        url: `/invitations/${token}/register`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (r: { data: RegisterWithInvitationResponse }) => r.data,
+      invalidatesTags: ['Organization'],
+    }),
+
   }),
   overrideExisting: false,
 });
@@ -133,4 +151,5 @@ export const {
   useResendInvitationMutation,
   useGetInvitationPreviewQuery,
   useAcceptInvitationMutation,
+  useRegisterWithInvitationMutation,
 } = invitationApi;

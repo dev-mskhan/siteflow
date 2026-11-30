@@ -17,7 +17,7 @@ import {
 
 const authService = new AuthService();
 
-function setAuthCookies(reply: FastifyReply, accessToken: string, refreshToken: string) {
+export function setAuthCookies(reply: FastifyReply, accessToken: string, refreshToken: string) {
   const isProd = serverEnv.NODE_ENV === 'production';
 
   reply.setCookie('access_token', accessToken, {

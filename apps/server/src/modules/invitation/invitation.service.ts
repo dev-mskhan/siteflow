@@ -10,7 +10,7 @@ import { OrganizationCacheService } from '../organization/organization.cache.ser
 import { RbacCacheService } from '../rbac/rbac.cache.service.js';
 import { auditService } from '../audit/audit.service.js';
 import { writeOutboxEvent } from '../../lib/outbox/outbox.service.js';
-import { generateOneTimeToken, hashOneTimeToken } from '../auth/token.service.js';
+import { generateOneTimeToken, hashOneTimeToken, createAccessToken } from '../auth/token.service.js';
 import { ORG_QUEUES } from './invitation.jobs.js';
 import { NotFoundError, ConflictError, ValidationError } from './invitation.errors.js';
 import type { InvitationDTO, CreateInvitationInput } from './invitation.types.js';
@@ -18,6 +18,12 @@ import type { OrganizationContext } from '../rbac/rbac.types.js';
 import { eq, and, gt } from 'drizzle-orm';
 import type { Invitation } from '@siteflow/database/schema';
 import { invitations, organizationMemberships, organizations, users, roles } from '@siteflow/database/schema';
+import { hashPassword } from '../auth/password.service.js';
+import { SessionService } from '../auth/session.service.js';
+import { AuthRepository } from '../auth/auth.repository.js';
+import { AuthCacheService } from '../auth/auth.cache.service.js';
+import { toUserDTO } from '../auth/auth.service.js';
+import type { UserDTO, RegisterInput } from '@siteflow/shared';
 import { entitlementService } from '../billing/entitlement.service.js';
 import { realtimeDeliveryManager } from '../notification/realtime/realtime.delivery.js';
 
@@ -482,6 +488,177 @@ export class InvitationService {
       });
 
       return { organizationId: invite.organizationId };
+    });
+  }
+
+  async registerAndAcceptInvitation(
+    rawToken: string,
+    input: RegisterInput,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<{
+    user: UserDTO;
+    accessToken: string;
+    refreshToken: string;
+    organizationId: string;
+  }> {
+    return withSpan(tracer, 'invitation.registerAndAcceptInvitation', async (span) => {
+      const tokenHash = hashOneTimeToken(rawToken);
+      const invite = await this.repo.findPendingByTokenHash(tokenHash);
+
+      if (!invite) {
+        throw new NotFoundError('Invitation not found or invalid');
+      }
+
+      span.setAttribute('organization.id', invite.organizationId);
+      span.setAttribute('invitation.id', invite.id);
+
+      if (invite.expiresAt < new Date()) {
+        throw new ValidationError('Invitation has expired');
+      }
+
+      const normalizedInviteEmail = invite.email.toLowerCase();
+      const normalizedInputEmail = input.email.trim().toLowerCase();
+      if (normalizedInviteEmail !== normalizedInputEmail) {
+        const [local = '', domain = ''] = normalizedInviteEmail.split('@');
+        const masked = `${local[0] ?? '*'}***@${domain}`;
+        throw new ValidationError(
+          `Please register with the invited email address (${masked}) to join this workspace.`,
+        );
+      }
+
+      const authRepo = new AuthRepository();
+      const existingUser = await authRepo.findUserByEmail(normalizedInviteEmail);
+      if (existingUser) {
+        throw new ConflictError(
+          'An account with this email already exists. Please sign in to accept this invitation.',
+        );
+      }
+
+      const invitedRole = await this.db
+        .select({ id: roles.id })
+        .from(roles)
+        .where(and(eq(roles.id, invite.roleId), eq(roles.organizationId, invite.organizationId)))
+        .limit(1);
+      if (!invitedRole[0]) {
+        throw new ValidationError(
+          'The role assigned to this invitation no longer exists. Ask your administrator to send a new invitation.',
+        );
+      }
+
+      const passwordHash = await hashPassword(input.password);
+      const newUserId = generateId();
+
+      const createdUser = await this.db.transaction(async (tx) => {
+        await entitlementService.assertCanAcceptInvitation(invite.organizationId, tx);
+
+        const currentInvite = await tx
+          .select({ id: invitations.id })
+          .from(invitations)
+          .where(
+            and(
+              eq(invitations.id, invite.id),
+              eq(invitations.organizationId, invite.organizationId),
+              eq(invitations.status, 'PENDING'),
+              gt(invitations.expiresAt, new Date()),
+            ),
+          )
+          .limit(1);
+        if (!currentInvite[0]) {
+          throw new ValidationError('Invitation is no longer pending or has expired');
+        }
+
+        const [insertedUser] = await tx
+          .insert(users)
+          .values({
+            id: newUserId,
+            email: normalizedInviteEmail,
+            passwordHash,
+            firstName: input.firstName,
+            lastName: input.lastName,
+            status: 'ACTIVE',
+            emailVerifiedAt: new Date(),
+          })
+          .returning();
+
+        await tx.insert(organizationMemberships).values({
+          id: generateId(),
+          organizationId: invite.organizationId,
+          userId: newUserId,
+          roleId: invite.roleId,
+          status: 'ACTIVE',
+          joinedAt: new Date(),
+        });
+
+        await this.repo.updateStatus(invite.id, 'ACCEPTED', tx);
+
+        await auditService.log(
+          {
+            organizationId: invite.organizationId,
+            actorUserId: newUserId,
+            action: 'invitation.accepted',
+            resourceType: 'Invitation',
+            resourceId: invite.id,
+            metadata: { invitationId: invite.id, via: 'invite_signup' },
+          },
+          tx,
+        );
+        await auditService.log(
+          {
+            organizationId: invite.organizationId,
+            actorUserId: newUserId,
+            action: 'member.joined',
+            resourceType: 'Membership',
+            resourceId: invite.organizationId,
+            metadata: { invitationId: invite.id, via: 'invite_signup' },
+          },
+          tx,
+        );
+        await writeOutboxEvent(
+          tx,
+          'member.joined',
+          {
+            organizationId: invite.organizationId,
+            userId: newUserId,
+            roleId: invite.roleId,
+            invitationId: invite.id,
+          },
+          invite.organizationId,
+        );
+
+        return insertedUser!;
+      });
+
+      await new AuthCacheService().invalidateUserByEmail(normalizedInviteEmail);
+      await new OrganizationCacheService().invalidateUserOrgList(newUserId);
+      await new RbacCacheService().invalidate(invite.organizationId, newUserId);
+
+      const sessionService = new SessionService();
+      const { refreshToken, session } = await sessionService.createSession(
+        createdUser.id,
+        ipAddress,
+        userAgent,
+      );
+      const accessToken = createAccessToken({
+        sub: createdUser.id,
+        email: createdUser.email,
+        status: createdUser.status as any,
+        sessionId: session.id,
+      });
+
+      realtimeDeliveryManager.broadcastToTenant(invite.organizationId, {
+        type: 'member.joined',
+        organizationId: invite.organizationId,
+        userId: newUserId,
+        roleId: invite.roleId,
+      });
+
+      return {
+        user: toUserDTO(createdUser),
+        accessToken,
+        refreshToken,
+        organizationId: invite.organizationId,
+      };
     });
   }
 }

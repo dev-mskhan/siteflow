@@ -13,6 +13,7 @@
  */
 
 import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { cn } from '../../lib/cn';
 
@@ -25,12 +26,18 @@ export const GoogleButton: React.FC<GoogleButtonProps> = ({
   label = 'Continue with Google',
   className,
 }) => {
+  const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleClick = async () => {
     setLoading(true);
     setError(null);
+
+    const inviteToken = searchParams.get('invite');
+    if (inviteToken) {
+      sessionStorage.setItem('pendingInviteToken', inviteToken);
+    }
 
     try {
       const apiBase =
