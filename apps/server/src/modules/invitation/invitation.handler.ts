@@ -57,11 +57,22 @@ export async function handleResendInvitation(request: FastifyRequest, reply: Fas
   return reply.send(createSuccessResponse({ invitation }));
 }
 
+export async function handleGetInvitationPreview(request: FastifyRequest, reply: FastifyReply) {
+  const { token } = request.params as { token: string };
+  const invitation = await invitationService.getInvitationPreview(token);
+  return reply.send(createSuccessResponse({ invitation }));
+}
+
 export async function handleAcceptInvitation(request: FastifyRequest, reply: FastifyReply) {
   const { token } = request.params as { token: string };
   const userId = request.user!.sub;
 
-  await invitationService.acceptInvitation(token, userId);
+  const result = await invitationService.acceptInvitation(token, userId);
 
-  return reply.send(createSuccessResponse({ message: 'Invitation accepted successfully' }));
+  return reply.send(
+    createSuccessResponse({
+      message: 'Invitation accepted successfully',
+      organizationId: result.organizationId,
+    }),
+  );
 }

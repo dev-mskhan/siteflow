@@ -132,41 +132,57 @@ export async function processEventNotification(
     ...(data.toStatus ? { status: data.toStatus } : {}),
   };
 
+  const failures: Array<{ userId: string; error: unknown }> = [];
+
   for (const recipient of recipients) {
-    if (await preferenceService.isChannelEnabled(data.organizationId, recipient.userId, eventType, 'IN_APP')) {
-      await notificationService.createNotification({
-        organizationId: data.organizationId,
-        recipientId: recipient.userId,
-        eventId,
-        eventType,
-        channel: 'IN_APP',
-        projectId: data.projectId ?? null,
-        payload: realtimeEvent,
-      });
+    try {
+      if (await preferenceService.isChannelEnabled(data.organizationId, recipient.userId, eventType, 'IN_APP')) {
+        await notificationService.createNotification({
+          organizationId: data.organizationId,
+          recipientId: recipient.userId,
+          eventId,
+          eventType,
+          channel: 'IN_APP',
+          projectId: data.projectId ?? null,
+          payload: realtimeEvent,
+        });
+      }
+      if (await preferenceService.isChannelEnabled(data.organizationId, recipient.userId, eventType, 'REALTIME')) {
+        realtimeDeliveryManager.broadcastToUser(recipient.userId, data.organizationId, realtimeEvent);
+      }
+      if (
+        recipient.email &&
+        (eventType === 'platform.organization.suspended' || eventType === 'platform.organization.reactivated')
+      ) {
+        const emailNotice = await notificationService.createNotification({
+          organizationId: data.organizationId,
+          recipientId: recipient.userId,
+          eventId,
+          eventType,
+          channel: 'EMAIL',
+          payload: { message: description },
+        });
+        await processEmailNotificationJob({
+          notificationId: emailNotice.id,
+          organizationId: data.organizationId,
+          recipientEmail: recipient.email,
+          eventType,
+          payload: { message: description },
+        });
+      }
+    } catch (err) {
+      logger.error(
+        { organizationId: data.organizationId, eventType, recipientId: recipient.userId, err },
+        'Failed to deliver event notification to recipient',
+      );
+      failures.push({ userId: recipient.userId, error: err });
     }
-    if (await preferenceService.isChannelEnabled(data.organizationId, recipient.userId, eventType, 'REALTIME')) {
-      realtimeDeliveryManager.broadcastToUser(recipient.userId, data.organizationId, realtimeEvent);
-    }
-    if (
-      recipient.email &&
-      (eventType === 'platform.organization.suspended' || eventType === 'platform.organization.reactivated')
-    ) {
-      const emailNotice = await notificationService.createNotification({
-        organizationId: data.organizationId,
-        recipientId: recipient.userId,
-        eventId,
-        eventType,
-        channel: 'EMAIL',
-        payload: { message: description },
-      });
-      await processEmailNotificationJob({
-        notificationId: emailNotice.id,
-        organizationId: data.organizationId,
-        recipientEmail: recipient.email,
-        eventType,
-        payload: { message: description },
-      });
-    }
+  }
+
+  if (failures.length > 0) {
+    throw new Error(
+      `Event notification delivery failed for ${failures.length}/${recipients.length} recipient(s) on ${eventType}`,
+    );
   }
 
   logger.info({ organizationId: data.organizationId, eventType, recipientCount: recipients.length }, 'Event notifications processed');

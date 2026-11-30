@@ -5,7 +5,7 @@ import { eq, and } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 
 import { getDb } from '../../../lib/db/index.js';
-import { sendJob } from '../../../lib/queue/index.js';
+import { writeOutboxEvent } from '../../../lib/outbox/outbox.service.js';
 import {
   tasks,
   taskDependencies,
@@ -250,12 +250,6 @@ export class ScheduleService {
         span.setAttribute('schedule.async', true);
         span.setAttribute('schedule.task_count', hydrated.taskCount);
 
-        // Mark the project as calculating so clients can show a spinner
-        await this.db
-          .update(projects)
-          .set({ scheduleStatus: 'CALCULATING', updatedAt: new Date() })
-          .where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)));
-
         const correlationId = randomUUID();
         const payload: ScheduleRecalculateJobPayload = {
           organizationId: orgId,
@@ -266,15 +260,19 @@ export class ScheduleService {
           idempotencyKey: `schedule:recalc:${projectId}:${hydrated.currentRevision}`,
         };
 
-        await sendJob(SCHEDULE_QUEUES.SCHEDULE_RECALCULATE, payload, {
-          // Deduplicate concurrent enqueues for the same project+revision
-          singletonKey: payload.idempotencyKey,
-          // Allow a reasonable window before the job expires
-          expireInSeconds: 300,
-          // Retry up to 3 times with exponential backoff
-          retryLimit: 3,
-          retryDelay: 30,
-          retryBackoff: true,
+        // Mark project calculating and enqueue recalculation atomically via transactional outbox
+        await this.db.transaction(async (tx) => {
+          await tx
+            .update(projects)
+            .set({ scheduleStatus: 'CALCULATING', updatedAt: new Date() })
+            .where(and(eq(projects.id, projectId), eq(projects.organizationId, orgId)));
+
+          await writeOutboxEvent(
+            tx,
+            SCHEDULE_QUEUES.SCHEDULE_RECALCULATE,
+            payload as unknown as Record<string, unknown>,
+            orgId,
+          );
         });
 
         span.setAttribute('schedule.correlation_id', correlationId);

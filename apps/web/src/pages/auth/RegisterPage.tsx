@@ -11,6 +11,7 @@ import { GoogleButton } from '../../components/ui/GoogleButton';
 import { AuthDivider } from '../../components/ui/AuthDivider';
 import { InlineAlert } from '../../components/ui/InlineAlert';
 import { useRegisterMutation } from '../../features/auth/authApi';
+import { useGetInvitationPreviewQuery } from '../../features/org/invitationApi';
 import { useAppDispatch } from '../../app/store';
 import { authUserLoaded } from '../../features/auth/authSlice';
 import { useAuth } from '../../features/auth/useAuth';
@@ -43,6 +44,11 @@ export const RegisterPage: React.FC = () => {
       navigate(dest, { replace: true });
     }
   }, [isAuthenticated, navigate, planParam, inviteToken]);
+
+  const { data: invitePreviewData } = useGetInvitationPreviewQuery(inviteToken!, {
+    skip: !inviteToken,
+  });
+  const invitePreview = invitePreviewData?.invitation;
 
   const [registerUser, { isLoading, error }] = useRegisterMutation();
 
@@ -92,23 +98,35 @@ export const RegisterPage: React.FC = () => {
   return (
     <AuthLayout
       headline={
-        <>
-          Build tighter projects.
-          <br />
-          <em className="font-serif font-light not-italic italic">Start</em> for free.
-        </>
+        invitePreview ? (
+          <>
+            Join <em className="font-serif font-light not-italic italic">{invitePreview.organizationName}</em>.
+          </>
+        ) : (
+          <>
+            Build tighter projects.
+            <br />
+            <em className="font-serif font-light not-italic italic">Start</em> for free.
+          </>
+        )
       }
     >
       <div className="space-y-6">
         {/* Header */}
         <div className="space-y-1">
           <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--muted)]">
-            Create your account
+            {invitePreview
+              ? `Workspace invitation · ${invitePreview.roleName}`
+              : 'Create your account'}
           </p>
           <h1 className="text-2xl font-medium tracking-[-0.04em] text-[var(--ink)]">
-            Get started with SiteFlow
+            {invitePreview ? `Join ${invitePreview.organizationName}` : 'Get started with SiteFlow'}
           </h1>
-          <p className="text-sm text-[var(--muted)]">14-day free trial · No credit card required</p>
+          <p className="text-sm text-[var(--muted)]">
+            {invitePreview
+              ? `Register with your invited email (${invitePreview.maskedEmail}) to accept.`
+              : '14-day free trial · No credit card required'}
+          </p>
         </div>
 
         {/* Google OAuth */}

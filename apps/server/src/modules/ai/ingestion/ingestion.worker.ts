@@ -55,8 +55,9 @@ async function resolveStorageKey(
 }
 
 export async function registerIngestionWorker(boss: PgBoss): Promise<void> {
-  // Handle both document.uploaded and document.version_created with the same handler
-  for (const queueName of [DOCUMENT_QUEUES.UPLOADED, DOCUMENT_QUEUES.VERSION_CREATED]) {
+  // Consume document.processed (emitted after document-worker completes checksum verification)
+  // so RAG ingestion never races with document-worker on document.uploaded/version_created.
+  for (const queueName of [DOCUMENT_QUEUES.PROCESSED]) {
     await registerWorker<DocumentUploadedPayload>(
       boss,
       {

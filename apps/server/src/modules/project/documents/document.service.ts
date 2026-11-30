@@ -748,6 +748,20 @@ export class DocumentService {
         },
         tx,
       );
+      if (checksumMatches) {
+        await writeOutboxEvent(
+          tx,
+          DOCUMENT_QUEUES.PROCESSED,
+          {
+            organizationId,
+            projectId,
+            documentId,
+            versionNumber,
+            idempotencyKey: `document.processed:${documentId}:v${versionNumber}`,
+          },
+          organizationId,
+        );
+      }
     });
 
     realtimeDeliveryManager.broadcastToTenant(organizationId, {

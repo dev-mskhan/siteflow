@@ -49,6 +49,21 @@ interface ListInvitationsResponse {
 }
 interface SingleInvitationResponse { invitation: InvitationDTO }
 interface MessageResponse { message: string }
+export interface AcceptInvitationResponse {
+  message: string;
+  organizationId?: string;
+}
+export interface InvitationPreviewDTO {
+  organizationName: string;
+  roleName: string;
+  inviterName: string | null;
+  maskedEmail: string;
+  expiresAt: string;
+  status: InvitationStatus;
+}
+interface InvitationPreviewResponse {
+  invitation: InvitationPreviewDTO;
+}
 
 export const invitationApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
@@ -91,13 +106,18 @@ export const invitationApi = baseApi.injectEndpoints({
       invalidatesTags: (_r, _e, { orgId }) => [{ type: 'Invitation', id: orgId }],
     }),
 
-    acceptInvitation: b.mutation<MessageResponse, string>({
+    getInvitationPreview: b.query<InvitationPreviewResponse, string>({
+      query: (token) => `/invitations/${token}`,
+      transformResponse: (r: { data: InvitationPreviewResponse }) => r.data,
+    }),
+
+    acceptInvitation: b.mutation<AcceptInvitationResponse, string>({
       // token is in the URL param — no request body
       query: (token) => ({
         url: `/invitations/${token}/accept`,
         method: 'POST',
       }),
-      transformResponse: (r: { data: MessageResponse }) => r.data,
+      transformResponse: (r: { data: AcceptInvitationResponse }) => r.data,
       // After accepting, org list changes for the current user
       invalidatesTags: ['Organization'],
     }),
@@ -111,5 +131,6 @@ export const {
   useListInvitationsQuery,
   useCancelInvitationMutation,
   useResendInvitationMutation,
+  useGetInvitationPreviewQuery,
   useAcceptInvitationMutation,
 } = invitationApi;

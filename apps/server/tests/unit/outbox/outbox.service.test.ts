@@ -60,7 +60,7 @@ describe('OutboxService (Unit)', () => {
         },
       ];
 
-      const mockDbInstance = {
+      const mockTx = {
         select: vi.fn().mockReturnValue({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
@@ -77,6 +77,9 @@ describe('OutboxService (Unit)', () => {
             where: vi.fn().mockResolvedValue([{ id: 'evt_1' }]),
           }),
         }),
+      };
+      const mockDbInstance = {
+        transaction: vi.fn(async (cb: (tx: typeof mockTx) => Promise<number>) => cb(mockTx)),
       };
 
       (sendJob as any).mockResolvedValue('job_id_99');
@@ -95,7 +98,7 @@ describe('OutboxService (Unit)', () => {
           singletonSeconds: 86400,
         },
       );
-      expect(mockDbInstance.update).toHaveBeenCalled();
+      expect(mockTx.update).toHaveBeenCalled();
     });
 
     it('should process audit-only events without publishing jobs', async () => {
@@ -165,7 +168,7 @@ describe('OutboxService (Unit)', () => {
       const set = vi.fn().mockReturnValue({
         where: vi.fn().mockResolvedValue([]),
       });
-      const mockDbInstance = {
+      const mockTx = {
         select: vi.fn().mockReturnValue({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
@@ -179,6 +182,9 @@ describe('OutboxService (Unit)', () => {
         }),
         update: vi.fn().mockReturnValue({ set }),
       };
+      const mockDbInstance = {
+        transaction: vi.fn(async (cb: (tx: typeof mockTx) => Promise<number>) => cb(mockTx)),
+      };
 
       const service = new OutboxService();
       vi.spyOn(service as any, 'db', 'get').mockReturnValue(mockDbInstance);
@@ -190,6 +196,54 @@ describe('OutboxService (Unit)', () => {
       expect(set).toHaveBeenCalledTimes(7);
       expect(set).toHaveBeenCalledWith(
         expect.objectContaining({ status: 'PROCESSED', lastError: null }),
+      );
+    });
+
+    it('should NOT silently mark unmapped non-audit event types as PROCESSED', async () => {
+      const mockEvents = [
+        {
+          id: 'evt_unmapped',
+          eventType: 'unknown.unmapped_event',
+          payload: { organizationId: 'org_1' },
+          organizationId: 'org_1',
+          status: 'PENDING',
+          retryCount: 0,
+        },
+      ];
+      const set = vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([]),
+      });
+      const mockTx = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockReturnValue({
+              orderBy: vi.fn().mockReturnValue({
+                limit: vi.fn().mockReturnValue({
+                  for: vi.fn().mockResolvedValue(mockEvents),
+                }),
+              }),
+            }),
+          }),
+        }),
+        update: vi.fn().mockReturnValue({ set }),
+      };
+      const mockDbInstance = {
+        transaction: vi.fn(async (cb: (tx: typeof mockTx) => Promise<number>) => cb(mockTx)),
+      };
+
+      const service = new OutboxService();
+      vi.spyOn(service as any, 'db', 'get').mockReturnValue(mockDbInstance);
+
+      const count = await service.publishPendingEvents();
+
+      expect(count).toBe(0);
+      expect(sendJob).not.toHaveBeenCalled();
+      expect(set).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'PENDING',
+          retryCount: 1,
+          lastError: expect.stringContaining('No registered worker queue'),
+        }),
       );
     });
   });

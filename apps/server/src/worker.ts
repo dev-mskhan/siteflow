@@ -11,7 +11,7 @@ import { teardownAiWorkers } from './modules/ai/workers/agent-run.worker.js';
 const logger = createLogger({ name: 'worker' });
 
 async function runWorker() {
-  const boss = await startQueue();
+  const boss = await startQueue({ role: 'worker' });
   await registerWorkers(boss);
 
   // ─── Start Outbox Listener & Poller ─────────────────────────────────────────
@@ -30,10 +30,13 @@ runWorker().catch((err) => {
   process.exit(1);
 });
 
+let isShuttingDown = false;
 const shutdown = async () => {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
   logger.info('Worker shutting down…');
-  await teardownAiWorkers();
   await outboxService.stopPoller();
+  await teardownAiWorkers();
   await stopQueue();
   process.exit(0);
 };

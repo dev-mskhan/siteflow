@@ -4,7 +4,7 @@ import pg from 'pg';
 import { getDb } from '../db/index.js';
 import { generateId } from '../id.js';
 import { outboxEvents, type OutboxEvent } from '@siteflow/database/schema';
-import { QUEUES, sendJob } from '../queue/queue.js';
+import { QUEUES, sendJob, toPgBossDb } from '../queue/queue.js';
 import { serverEnv } from '../../config/env.js';
 import { createLogger } from '@siteflow/observability/server';
 import { z } from 'zod';
@@ -306,17 +306,46 @@ export interface OutboxPollerOptions {
 
 export class OutboxService {
   private pollerTimeout: NodeJS.Timeout | null = null;
+  private reconnectTimeout: NodeJS.Timeout | null = null;
+  private sweepTimeout: NodeJS.Timeout | null = null;
   private isPolling = false;
+  private enableListener = true;
+  private listenerConnectionString?: string;
+  private reconnectAttempts = 0;
+  private inFlightSweep: Promise<number> | null = null;
   private listenerClient: pg.Client | null = null;
 
   private get db() {
     return getDb();
   }
 
-  /**
-   * Fetches and dispatches pending or failed retryable outbox events to the queue
-   * using FOR UPDATE SKIP LOCKED for concurrent worker safety and FIFO processing.
-   */
+  private runSweep(): Promise<number> {
+    if (this.inFlightSweep) {
+      return this.inFlightSweep;
+    }
+    const sweep = this.publishPendingEvents().finally(() => {
+      if (this.inFlightSweep === sweep) {
+        this.inFlightSweep = null;
+      }
+    });
+    this.inFlightSweep = sweep;
+    return sweep;
+  }
+
+  private scheduleListenerReconnect(): void {
+    if (!this.isPolling || !this.enableListener || this.reconnectTimeout) return;
+    const delayMs = Math.min(30000, 1000 * Math.pow(2, Math.min(this.reconnectAttempts, 5)));
+    this.reconnectAttempts++;
+    logger.warn({ delayMs, attempt: this.reconnectAttempts }, 'Scheduling outbox LISTEN reconnect');
+    this.reconnectTimeout = setTimeout(() => {
+      this.reconnectTimeout = null;
+      if (!this.isPolling || !this.enableListener) return;
+      this.startListener(this.listenerConnectionString).catch((err) => {
+        logger.error({ err }, 'Outbox LISTEN reconnect attempt failed');
+      });
+    }, delayMs);
+  }
+
   /**
    * Fetches and dispatches pending or failed retryable outbox events to the queue
    * using FOR UPDATE SKIP LOCKED within an explicit database transaction for
@@ -345,6 +374,7 @@ export class OutboxService {
       }
 
       logger.info({ count: pendingEvents.length }, 'Processing pending outbox events batch');
+      const pgBossDb = toPgBossDb(tx);
       let processedCount = 0;
 
       for (const event of pendingEvents) {
@@ -359,12 +389,20 @@ export class OutboxService {
           }
 
           const hasWorker = getSupportedQueueNames().has(event.eventType);
-          const auditOnly = queueContracts.get(event.eventType)?.auditOnly === true || !hasWorker;
+          const auditOnly = queueContracts.get(event.eventType)?.auditOnly === true;
+          if (!auditOnly && !hasWorker) {
+            throw new Error(`No registered worker queue for outbox eventType: ${event.eventType}`);
+          }
+
           if (!auditOnly) {
+            const sendOptions = getOutboxSendOptions(
+              event.id,
+              event.payload as Record<string, unknown>,
+            );
             await sendJob(
               event.eventType,
               { ...(event.payload as Record<string, unknown>), outboxEventId: event.id },
-              getOutboxSendOptions(event.id, event.payload as Record<string, unknown>),
+              pgBossDb ? { ...sendOptions, db: pgBossDb } : sendOptions,
             );
           }
 
@@ -417,34 +455,55 @@ export class OutboxService {
   async startListener(connectionString?: string): Promise<void> {
     const connStr = connectionString ?? serverEnv.DATABASE_URL;
     if (!connStr || this.listenerClient) return;
+    this.listenerConnectionString = connStr;
 
+    const client = new pg.Client({ connectionString: connStr });
     try {
-      const client = new pg.Client({ connectionString: connStr });
       await client.connect();
       await client.query('LISTEN siteflow_outbox');
-      let sweepTimeout: NodeJS.Timeout | null = null;
+      this.reconnectAttempts = 0;
+
       client.on('notification', (msg) => {
-        if (msg.channel === 'siteflow_outbox') {
+        if (msg.channel === 'siteflow_outbox' && this.isPolling) {
           logger.debug('Received siteflow_outbox NOTIFY signal, debouncing sweep');
-          if (sweepTimeout) return;
-          sweepTimeout = setTimeout(async () => {
-            sweepTimeout = null;
+          if (this.sweepTimeout) return;
+          this.sweepTimeout = setTimeout(async () => {
+            this.sweepTimeout = null;
+            if (!this.isPolling) return;
             try {
-              await this.publishPendingEvents();
+              await this.runSweep();
             } catch (err) {
               logger.error({ err }, 'Error during debounced outbox sweep from notification');
             }
           }, 50);
         }
       });
-      client.on('error', (err) => {
-        logger.error({ err }, 'Outbox LISTEN connection error');
-        this.listenerClient = null;
-      });
+
+      const handleDisconnect = (reason: string, err?: unknown) => {
+        if (err) {
+          logger.error({ err, reason }, 'Outbox LISTEN connection lost');
+        } else {
+          logger.warn({ reason }, 'Outbox LISTEN connection closed');
+        }
+        if (this.listenerClient === client) {
+          this.listenerClient = null;
+        }
+        this.scheduleListenerReconnect();
+      };
+
+      client.on('error', (err) => handleDisconnect('error', err));
+      client.on('end', () => handleDisconnect('end'));
+
       this.listenerClient = client;
       logger.info('Outbox LISTEN listener active on channel "siteflow_outbox"');
     } catch (err) {
+      try {
+        await client.end();
+      } catch {
+        // ignore cleanup error
+      }
       logger.error({ err }, 'Failed to initialize outbox LISTEN connection; fallback poller remains active');
+      this.scheduleListenerReconnect();
     }
   }
 
@@ -467,6 +526,8 @@ export class OutboxService {
     };
 
     this.isPolling = true;
+    this.enableListener = config.enableListener;
+    this.listenerConnectionString = opts?.connectionString;
     let currentInterval = config.minIntervalMs;
 
     if (config.enableListener) {
@@ -484,7 +545,7 @@ export class OutboxService {
       if (!this.isPolling) return;
 
       try {
-        const count = await this.publishPendingEvents();
+        const count = await this.runSweep();
 
         if (count > 0) {
           currentInterval = config.minIntervalMs;
@@ -506,24 +567,45 @@ export class OutboxService {
   }
 
   /**
-   * Stops the background poller loop and LISTEN connection cleanly.
+   * Stops the background poller loop and LISTEN connection cleanly,
+   * awaiting any in-flight outbox sweep before returning.
    */
   async stopPoller(): Promise<void> {
-    if (this.listenerClient) {
-      try {
-        await this.listenerClient.end();
-      } catch (err) {
-        logger.warn({ err }, 'Failed to close outbox LISTEN connection');
-      }
-      this.listenerClient = null;
-    }
-
-    if (!this.isPolling) return;
     this.isPolling = false;
+
     if (this.pollerTimeout) {
       clearTimeout(this.pollerTimeout);
       this.pollerTimeout = null;
     }
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout);
+      this.reconnectTimeout = null;
+    }
+    if (this.sweepTimeout) {
+      clearTimeout(this.sweepTimeout);
+      this.sweepTimeout = null;
+    }
+
+    if (this.listenerClient) {
+      const client = this.listenerClient;
+      this.listenerClient = null;
+      client.removeAllListeners('end');
+      client.removeAllListeners('error');
+      try {
+        await client.end();
+      } catch (err) {
+        logger.warn({ err }, 'Failed to close outbox LISTEN connection');
+      }
+    }
+
+    if (this.inFlightSweep) {
+      try {
+        await this.inFlightSweep;
+      } catch {
+        // already logged inside sweep
+      }
+    }
+
     logger.info('Outbox poller and LISTEN subscriber stopped cleanly');
   }
 }

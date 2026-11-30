@@ -114,6 +114,7 @@ export async function registerAiReaperWorker(boss: PgBoss): Promise<void> {
         await runReaperSweep();
       } catch (err) {
         logger.error({ err }, 'AI reaper sweep failed');
+        throw err;
       }
     },
   );

@@ -2,6 +2,7 @@
 import type PgBoss from 'pg-boss';
 import { createLogger, withSpan } from '@siteflow/observability/server';
 import { trace } from '@opentelemetry/api';
+import { registerWorker } from '../../../lib/queue/worker-factory.js';
 import {
   PROJECT_QUEUES,
   type ProjectCreatedPayload,
@@ -19,10 +20,14 @@ const tracer = trace.getTracer('project-worker');
 
 export async function registerProjectWorkers(boss: PgBoss): Promise<void> {
   // ── Project Created ─────────────────────────────────────────────────────────
-  await boss.work<ProjectCreatedPayload>(
-    PROJECT_QUEUES.PROJECT_CREATED,
-    async ([job]) => {
-      if (!job) return;
+  await registerWorker<ProjectCreatedPayload>(
+    boss,
+    {
+      queue: PROJECT_QUEUES.PROJECT_CREATED,
+      concurrency: 5,
+      tenantIdExtractor: (data) => data.organizationId,
+    },
+    async (job) => {
       const { organizationId, projectId, projectNumber, actorUserId, correlationId, idempotencyKey } =
         job.data;
 
@@ -49,10 +54,14 @@ export async function registerProjectWorkers(boss: PgBoss): Promise<void> {
   );
 
   // ── Project Status Changed ──────────────────────────────────────────────────
-  await boss.work<ProjectStatusChangedPayload>(
-    PROJECT_QUEUES.PROJECT_STATUS_CHANGED,
-    async ([job]) => {
-      if (!job) return;
+  await registerWorker<ProjectStatusChangedPayload>(
+    boss,
+    {
+      queue: PROJECT_QUEUES.PROJECT_STATUS_CHANGED,
+      concurrency: 5,
+      tenantIdExtractor: (data) => data.organizationId,
+    },
+    async (job) => {
       const { organizationId, projectId, fromStatus, toStatus, transition, actorUserId, correlationId, idempotencyKey } =
         job.data;
 
@@ -82,10 +91,14 @@ export async function registerProjectWorkers(boss: PgBoss): Promise<void> {
   );
 
   // ── Project Updated ─────────────────────────────────────────────────────────
-  await boss.work<ProjectUpdatedPayload>(
-    PROJECT_QUEUES.PROJECT_UPDATED,
-    async ([job]) => {
-      if (!job) return;
+  await registerWorker<ProjectUpdatedPayload>(
+    boss,
+    {
+      queue: PROJECT_QUEUES.PROJECT_UPDATED,
+      concurrency: 5,
+      tenantIdExtractor: (data) => data.organizationId,
+    },
+    async (job) => {
       const { organizationId, projectId, actorUserId, correlationId } = job.data;
 
       return withSpan(tracer, 'worker.project.updated', async (span) => {
@@ -107,11 +120,16 @@ export async function registerProjectWorkers(boss: PgBoss): Promise<void> {
   );
 
   // ── Project Member Added ────────────────────────────────────────────────────
-  await boss.work<ProjectMemberAddedPayload>(
-    PROJECT_QUEUES.PROJECT_MEMBER_ADDED,
-    async ([job]) => {
-      if (!job) return;
-      const { organizationId, projectId, targetUserId, role, actorUserId, correlationId } = job.data;
+  await registerWorker<ProjectMemberAddedPayload>(
+    boss,
+    {
+      queue: PROJECT_QUEUES.PROJECT_MEMBER_ADDED,
+      concurrency: 5,
+      tenantIdExtractor: (data) => data.organizationId,
+    },
+    async (job) => {
+      const { organizationId, projectId, targetUserId, role, actorUserId, correlationId, outboxEventId } =
+        job.data as ProjectMemberAddedPayload & { outboxEventId?: string };
 
       return withSpan(tracer, 'worker.project.member_added', async (span) => {
         span.setAttribute('organization.id', organizationId);
@@ -123,18 +141,15 @@ export async function registerProjectWorkers(boss: PgBoss): Promise<void> {
           'Processed project member added event',
         );
 
-        try {
-          await notificationService.createNotification({
-            organizationId,
-            recipientId: targetUserId,
-            eventType: 'project.member_added',
-            channel: 'IN_APP',
-            projectId,
-            payload: { role, projectId },
-          });
-        } catch (err) {
-          logger.warn({ err, organizationId, projectId, targetUserId }, 'Failed to create in-app notification for member added');
-        }
+        await notificationService.createNotification({
+          organizationId,
+          recipientId: targetUserId,
+          eventId: outboxEventId ?? null,
+          eventType: 'project.member_added',
+          channel: 'IN_APP',
+          projectId,
+          payload: { role, projectId },
+        });
 
         realtimeDeliveryManager.broadcastToUser(targetUserId, organizationId, {
           type: 'project.member_added',
@@ -154,12 +169,16 @@ export async function registerProjectWorkers(boss: PgBoss): Promise<void> {
   );
 
   // ── Project Member Role Changed ─────────────────────────────────────────────
-  await boss.work<ProjectMemberRoleChangedPayload>(
-    PROJECT_QUEUES.PROJECT_MEMBER_ROLE_CHANGED,
-    async ([job]) => {
-      if (!job) return;
-      const { organizationId, projectId, targetUserId, fromRole, toRole, actorUserId, correlationId } =
-        job.data;
+  await registerWorker<ProjectMemberRoleChangedPayload>(
+    boss,
+    {
+      queue: PROJECT_QUEUES.PROJECT_MEMBER_ROLE_CHANGED,
+      concurrency: 5,
+      tenantIdExtractor: (data) => data.organizationId,
+    },
+    async (job) => {
+      const { organizationId, projectId, targetUserId, fromRole, toRole, actorUserId, correlationId, outboxEventId } =
+        job.data as ProjectMemberRoleChangedPayload & { outboxEventId?: string };
 
       return withSpan(tracer, 'worker.project.member_role_changed', async (span) => {
         span.setAttribute('organization.id', organizationId);
@@ -171,18 +190,15 @@ export async function registerProjectWorkers(boss: PgBoss): Promise<void> {
           'Processed project member role changed event',
         );
 
-        try {
-          await notificationService.createNotification({
-            organizationId,
-            recipientId: targetUserId,
-            eventType: 'project.member_role_changed',
-            channel: 'IN_APP',
-            projectId,
-            payload: { fromRole, toRole, projectId },
-          });
-        } catch (err) {
-          logger.warn({ err, organizationId, projectId, targetUserId }, 'Failed to create in-app notification for member role changed');
-        }
+        await notificationService.createNotification({
+          organizationId,
+          recipientId: targetUserId,
+          eventId: outboxEventId ?? null,
+          eventType: 'project.member_role_changed',
+          channel: 'IN_APP',
+          projectId,
+          payload: { fromRole, toRole, projectId },
+        });
 
         realtimeDeliveryManager.broadcastToUser(targetUserId, organizationId, {
           type: 'project.member_role_changed',
@@ -196,10 +212,14 @@ export async function registerProjectWorkers(boss: PgBoss): Promise<void> {
   );
 
   // ── Project Member Removed ──────────────────────────────────────────────────
-  await boss.work<ProjectMemberRemovedPayload>(
-    PROJECT_QUEUES.PROJECT_MEMBER_REMOVED,
-    async ([job]) => {
-      if (!job) return;
+  await registerWorker<ProjectMemberRemovedPayload>(
+    boss,
+    {
+      queue: PROJECT_QUEUES.PROJECT_MEMBER_REMOVED,
+      concurrency: 5,
+      tenantIdExtractor: (data) => data.organizationId,
+    },
+    async (job) => {
       const { organizationId, projectId, targetUserId, actorUserId, correlationId } = job.data;
 
       return withSpan(tracer, 'worker.project.member_removed', async (span) => {

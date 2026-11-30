@@ -1,11 +1,14 @@
 import { createLogger } from '@siteflow/observability/server';
-import { startQueue, stopQueue } from './lib/queue/index.js';
+import { ensureQueueConfigured, startQueue, stopQueue } from './lib/queue/queue.js';
+import { DOCUMENT_QUEUES } from './modules/project/documents/document.jobs.js';
 import { registerDocumentWorkers } from './modules/project/documents/document.worker.js';
 
 const logger = createLogger({ name: 'document-worker-process' });
 
 async function runDocumentWorker(): Promise<void> {
-  const boss = await startQueue();
+  const boss = await startQueue({ role: 'document-worker' });
+  await ensureQueueConfigured(boss, DOCUMENT_QUEUES.UPLOADED);
+  await ensureQueueConfigured(boss, DOCUMENT_QUEUES.VERSION_CREATED);
   await registerDocumentWorkers(boss);
   logger.info('Dedicated document processing worker is ready');
 }

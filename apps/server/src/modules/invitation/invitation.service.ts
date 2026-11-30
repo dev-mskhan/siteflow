@@ -17,7 +17,7 @@ import type { InvitationDTO, CreateInvitationInput } from './invitation.types.js
 import type { OrganizationContext } from '../rbac/rbac.types.js';
 import { eq, and, gt } from 'drizzle-orm';
 import type { Invitation } from '@siteflow/database/schema';
-import { invitations, organizationMemberships, users, roles } from '@siteflow/database/schema';
+import { invitations, organizationMemberships, organizations, users, roles } from '@siteflow/database/schema';
 import { entitlementService } from '../billing/entitlement.service.js';
 import { realtimeDeliveryManager } from '../notification/realtime/realtime.delivery.js';
 
@@ -288,19 +288,73 @@ export class InvitationService {
     });
   }
 
-  async acceptInvitation(rawToken: string, userId: string): Promise<void> {
+  async getInvitationPreview(rawToken: string): Promise<{
+    organizationName: string;
+    roleName: string;
+    inviterName: string | null;
+    maskedEmail: string;
+    expiresAt: string;
+    status: string;
+  }> {
+    const tokenHash = hashOneTimeToken(rawToken);
+    const rows = await this.db
+      .select({
+        email: invitations.email,
+        status: invitations.status,
+        expiresAt: invitations.expiresAt,
+        organizationName: organizations.name,
+        roleName: roles.name,
+        inviterFirstName: users.firstName,
+        inviterLastName: users.lastName,
+      })
+      .from(invitations)
+      .innerJoin(organizations, eq(organizations.id, invitations.organizationId))
+      .innerJoin(roles, eq(roles.id, invitations.roleId))
+      .leftJoin(users, eq(users.id, invitations.invitedBy))
+      .where(eq(invitations.tokenHash, tokenHash))
+      .limit(1);
+
+    const row = rows[0];
+    if (!row) {
+      throw new NotFoundError('Invitation not found or invalid');
+    }
+
+    const [local = '', domain = ''] = row.email.split('@');
+    const maskedEmail = `${local[0] ?? '*'}***@${domain}`;
+    const inviterName =
+      [row.inviterFirstName, row.inviterLastName].filter(Boolean).join(' ').trim() || null;
+    const effectiveStatus =
+      row.status === 'PENDING' && row.expiresAt < new Date() ? 'EXPIRED' : row.status;
+
+    return {
+      organizationName: row.organizationName,
+      roleName: row.roleName,
+      inviterName,
+      maskedEmail,
+      expiresAt: row.expiresAt.toISOString(),
+      status: effectiveStatus,
+    };
+  }
+
+  async acceptInvitation(rawToken: string, userId: string): Promise<{ organizationId: string }> {
     return withSpan(tracer, 'invitation.acceptInvitation', async (span) => {
       span.setAttribute('user.id', userId);
 
-      // Verify the accepting user's email matches the invitation
+      // Verify the accepting user exists, has a verified email, and matches the invitation
       const acceptingUser = await this.db
-        .select({ email: users.email })
+        .select({ email: users.email, emailVerifiedAt: users.emailVerifiedAt })
         .from(users)
         .where(eq(users.id, userId))
         .limit(1);
 
       if (!acceptingUser[0]) {
         throw new ValidationError('User not found');
+      }
+
+      if (!acceptingUser[0].emailVerifiedAt) {
+        throw new ValidationError(
+          'Please verify your email address before accepting this invitation.',
+        );
       }
 
       const tokenHash = hashOneTimeToken(rawToken);
@@ -426,6 +480,8 @@ export class InvitationService {
         userId,
         roleId: invite.roleId,
       });
+
+      return { organizationId: invite.organizationId };
     });
   }
 }

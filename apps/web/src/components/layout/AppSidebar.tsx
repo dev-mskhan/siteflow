@@ -654,7 +654,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ open, onClose }) => {
       {open && (
         <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-[var(--hairline-2)] bg-[var(--surface)]">
           <div className="flex flex-col h-full">
-            <div className="flex items-center justify-between border-b border-[var(--hairline-2)] px-3 py-3.5">
+            <div className="flex h-[56px] shrink-0 items-center justify-between border-b border-[var(--hairline-2)] bg-[var(--paper)] px-3">
               <Link to="/" aria-label="SiteFlow home">
                 <Logo size="sm" />
               </Link>
@@ -692,7 +692,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ open, onClose }) => {
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] as const }}
               className="md:hidden fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-[var(--hairline-2)] bg-[var(--surface)]"
             >
-              <div className="flex items-center justify-between border-b border-[var(--hairline-2)] px-3 py-3.5">
+              <div className="flex h-[56px] shrink-0 items-center justify-between border-b border-[var(--hairline-2)] bg-[var(--paper)] px-3">
                 <Logo size="sm" />
                 <button
                   type="button"

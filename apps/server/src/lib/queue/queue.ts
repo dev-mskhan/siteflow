@@ -73,10 +73,18 @@ export const QUEUE_RETRY_SETTINGS = {
   expireInSeconds: 900,
 } as const;
 
+const QUEUE_EXPIRATION_OVERRIDES: Partial<Record<string, number>> = {
+  [DOCUMENT_QUEUES.UPLOADED]: 900,
+  [DOCUMENT_QUEUES.VERSION_CREATED]: 900,
+  [AI_QUEUE_NAMES.AGENT_RUN]: 180,
+};
+
 export function getQueueOptions(name: string): PgBoss.Queue {
+  const expireInSeconds = QUEUE_EXPIRATION_OVERRIDES[name] ?? QUEUE_RETRY_SETTINGS.expireInSeconds;
   return {
     name,
     ...QUEUE_RETRY_SETTINGS,
+    expireInSeconds,
     deadLetter: `${name}.dlq`,
   };
 }
@@ -127,14 +135,18 @@ export type JobPayloads = {
   [SCHEDULE_QUEUES.FIELD_LOG_LOCKED]: FieldLogLockedPayload;
   [DOCUMENT_QUEUES.UPLOADED]: DocumentUploadedPayload;
   [DOCUMENT_QUEUES.VERSION_CREATED]: DocumentUploadedPayload;
+  [DOCUMENT_QUEUES.PROCESSED]: DocumentUploadedPayload;
   [COMPLIANCE_QUEUES.SCAN_EXPIRY]: ExpiryScanJobPayload;
 };
 
+export type QueueRole = 'producer' | 'worker' | 'document-worker';
+
 let _bossInstance: PgBoss | undefined;
 let _startPromise: Promise<PgBoss> | undefined;
+let _bossRole: QueueRole | undefined;
 const configuredQueues = new Map<string, Promise<void>>();
 
-async function ensureQueueConfigured(boss: PgBoss, name: string): Promise<void> {
+export async function ensureQueueConfigured(boss: PgBoss, name: string): Promise<void> {
   const existing = configuredQueues.get(name);
   if (existing) return existing;
   const configuring = (async () => {
@@ -151,21 +163,49 @@ async function ensureQueueConfigured(boss: PgBoss, name: string): Promise<void> 
 }
 
 /**
- * Gets or creates the singleton PgBoss queue instance.
- * Standardized to store queue tables in the 'app' database schema.
+ * Wraps a Drizzle node-postgres transaction client as a PgBoss.Db adapter
+ * so PgBoss job inserts share the caller's exact PostgreSQL transaction.
  */
-export function getQueueInstance(): PgBoss {
+export function toPgBossDb(tx: unknown): PgBoss.Db | undefined {
+  const client = (
+    tx as {
+      _?: {
+        session?: {
+          client?: { query?: (text: string, values?: unknown[]) => Promise<{ rows: unknown[] }> };
+        };
+      };
+    }
+  )?._?.session?.client;
+  if (client && typeof client.query === 'function') {
+    return {
+      executeSql: (text: string, values: unknown[]) => client.query!(text, values),
+    };
+  }
+  return undefined;
+}
+
+/**
+ * Gets or creates the singleton PgBoss queue instance.
+ * Only the primary worker role enables supervision & cron scheduling;
+ * producer (API) and dedicated document-worker processes disable them
+ * to avoid multi-process supervisor/scheduler contention.
+ */
+export function getQueueInstance(role: QueueRole = _bossRole ?? 'producer'): PgBoss {
   if (!_bossInstance) {
+    _bossRole = role;
+    const isPrimaryWorker = role === 'worker';
     _bossInstance = new PgBoss({
       connectionString: serverEnv.DATABASE_URL,
       schema: 'pgboss',
       deleteAfterDays: 7,
       archiveCompletedAfterSeconds: 3600 * 24,
-      useListenNotify: true,
-    } as PgBoss.ConstructorOptions);
+      supervise: isPrimaryWorker,
+      schedule: isPrimaryWorker,
+      pollingIntervalSeconds: 2,
+    });
 
     _bossInstance.on('error', (err) => {
-      logger.error({ err }, 'PgBoss queue error occurred');
+      logger.error({ err, role }, 'PgBoss queue error occurred');
     });
   }
   return _bossInstance;
@@ -173,23 +213,27 @@ export function getQueueInstance(): PgBoss {
 
 /**
  * Initializes and starts the PgBoss background job queue.
- * Ensures start() is idempotent and called only once. Pre-creates all registered queues.
+ * Ensures start() is idempotent and called only once.
+ * Pre-creates all registered queues when started in 'worker' role.
  */
-export async function startQueue(): Promise<PgBoss> {
-  const boss = getQueueInstance();
+export async function startQueue(options?: { role?: QueueRole }): Promise<PgBoss> {
+  const role = options?.role ?? _bossRole ?? 'producer';
+  const boss = getQueueInstance(role);
   if (!_startPromise) {
     _startPromise = boss
       .start()
       .then(async () => {
-        logger.info('PgBoss queue started successfully in schema "pgboss"');
-        // Every worker queue has explicit retry, expiration, and dead-letter behavior.
-        for (const queueName of Object.values(QUEUES) as QueueName[]) {
-          await ensureQueueConfigured(boss, queueName);
+        logger.info({ role }, 'PgBoss queue started successfully in schema "pgboss"');
+        if (role === 'worker') {
+          // Every worker queue has explicit retry, expiration, and dead-letter behavior.
+          for (const queueName of Object.values(QUEUES) as QueueName[]) {
+            await ensureQueueConfigured(boss, queueName);
+          }
         }
         return boss;
       })
       .catch((err) => {
-        logger.error({ err }, 'Failed to start PgBoss queue');
+        logger.error({ err, role }, 'Failed to start PgBoss queue');
         _startPromise = undefined; // Allow retry on failure
         throw err;
       });
@@ -200,12 +244,14 @@ export async function startQueue(): Promise<PgBoss> {
 /**
  * Gracefully stops the PgBoss queue worker and flushes pending operations.
  */
-export async function stopQueue(): Promise<void> {
+export async function stopQueue(timeoutMs = 30000): Promise<void> {
   if (_bossInstance) {
-    await _bossInstance.stop();
+    await _bossInstance.stop({ graceful: true, timeout: timeoutMs });
     logger.info('PgBoss queue stopped cleanly');
     _bossInstance = undefined;
     _startPromise = undefined;
+    _bossRole = undefined;
+    configuredQueues.clear();
   }
 }
 

@@ -29,18 +29,20 @@ const OrgBootstrapReal: React.FC<OrgBootstrapProps> = ({ children }) => {
   const {
     data: orgData,
     isLoading: orgLoading,
+    isFetching: orgFetching,
     isError: orgError,
   } = useGetOrgQuery(orgId!, { skip: !orgId || isOrgInitialized });
 
   const {
     data: membersData,
     isLoading: membersLoading,
+    isFetching: membersFetching,
     isError: membersError,
   } = useListMembersQuery(orgId!, { skip: !orgId || isOrgInitialized });
 
   useEffect(() => {
     if (!orgId || !currentUserId) return;
-    if (orgLoading || membersLoading) return;
+    if (orgLoading || membersLoading || orgFetching || membersFetching) return;
 
     if (orgError || membersError || !orgData || !membersData) {
       dispatch(orgInitializedEmpty());
@@ -65,6 +67,8 @@ const OrgBootstrapReal: React.FC<OrgBootstrapProps> = ({ children }) => {
     currentUserId,
     orgLoading,
     membersLoading,
+    orgFetching,
+    membersFetching,
     orgError,
     membersError,
     orgData,
@@ -72,7 +76,7 @@ const OrgBootstrapReal: React.FC<OrgBootstrapProps> = ({ children }) => {
     dispatch,
   ]);
 
-  if (!isOrgInitialized || orgLoading || membersLoading) {
+  if (!isOrgInitialized || orgLoading || membersLoading || orgFetching || membersFetching) {
     return (
       <div className="flex flex-1 items-center justify-center min-h-[calc(100dvh-64px)]">
         <Loader2 className="h-6 w-6 animate-spin text-[var(--muted)]" strokeWidth={1.5} />

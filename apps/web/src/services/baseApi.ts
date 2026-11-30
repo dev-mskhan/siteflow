@@ -47,7 +47,7 @@ const rawBaseQuery = fetchBaseQuery({
 // On success the server sets a new access_token cookie and we retry.
 // On failure we dispatch authSessionExpired so the UI can redirect.
 
-let isRefreshing = false;
+let refreshPromise: Promise<boolean> | null = null;
 
 export const baseQueryWithReauth: BaseQueryFn<
   string | FetchArgs,
@@ -57,26 +57,32 @@ export const baseQueryWithReauth: BaseQueryFn<
   let result = await rawBaseQuery(args, api, extra);
 
   if (result.error?.status === 401) {
-    // Prevent concurrent refresh calls from racing
-    if (!isRefreshing) {
-      isRefreshing = true;
+    // Share a single in-flight refresh promise so concurrent 401s wait and retry
+    // instead of immediately failing while another request is refreshing.
+    if (!refreshPromise) {
+      refreshPromise = (async () => {
+        try {
+          const refreshResult = await rawBaseQuery(
+            { url: '/auth/refresh', method: 'POST' },
+            api,
+            extra,
+          );
+          if (refreshResult.data) {
+            return true;
+          }
+          const { authSessionExpired } = await import('../features/auth/authSlice');
+          api.dispatch(authSessionExpired());
+          return false;
+        } finally {
+          refreshPromise = null;
+        }
+      })();
+    }
 
-      const refreshResult = await rawBaseQuery(
-        { url: '/auth/refresh', method: 'POST' },
-        api,
-        extra,
-      );
-
-      isRefreshing = false;
-
-      if (refreshResult.data) {
-        // New cookies set by server — retry the original request
-        result = await rawBaseQuery(args, api, extra);
-      } else {
-        // Refresh itself failed — session truly expired
-        const { authSessionExpired } = await import('../features/auth/authSlice');
-        api.dispatch(authSessionExpired());
-      }
+    const refreshed = await refreshPromise;
+    if (refreshed) {
+      // New cookies set by server — retry the original request
+      result = await rawBaseQuery(args, api, extra);
     }
   }
 

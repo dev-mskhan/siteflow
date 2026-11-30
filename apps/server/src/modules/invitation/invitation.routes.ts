@@ -7,6 +7,7 @@ import {
   handleListInvitations,
   handleCancelInvitation,
   handleResendInvitation,
+  handleGetInvitationPreview,
   handleAcceptInvitation,
 } from './invitation.handler.js';
 import {
@@ -18,7 +19,23 @@ import {
 } from './docs/invitation.schemas.js';
 
 export const invitationRoutes: FastifyPluginAsync = async (fastify) => {
-  // Public/authenticated acceptance endpoint — token as URL path parameter
+  // Public preview endpoint — returns non-sensitive workspace/role/masked-email metadata
+  fastify.get(
+    '/invitations/:token',
+    {
+      config: {
+        rateLimit: { max: 20, timeWindow: '15 minutes' },
+      },
+      onSend: (_request, reply, _payload, done) => {
+        reply.header('Referrer-Policy', 'no-referrer');
+        reply.header('Cache-Control', 'no-store');
+        done();
+      },
+    },
+    handleGetInvitationPreview,
+  );
+
+  // Authenticated acceptance endpoint — token as URL path parameter
   fastify.post(
     '/invitations/:token/accept',
     {
@@ -33,6 +50,7 @@ export const invitationRoutes: FastifyPluginAsync = async (fastify) => {
         // Prevent the invitation page from sending the token as a Referer to any
         // resource loaded after the redirect.
         reply.header('Referrer-Policy', 'no-referrer');
+        reply.header('Cache-Control', 'no-store');
         done();
       },
     },
