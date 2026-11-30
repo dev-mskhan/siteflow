@@ -1,0 +1,83 @@
+import { useParams } from 'react-router-dom';
+import { APPROVED_LIMITS, type PlanId, type PlanLimits } from '@siteflow/shared';
+import { useGetBillingStatusQuery } from '../features/billing/billingApi';
+import { usePermission } from '../features/org/usePermission';
+import type { PlanGateKey } from '../lib/planFeatures';
+
+export type EffectivePlanId = PlanId | 'none';
+
+export function useBillingStatus() {
+  const { orgId } = useParams<{ orgId: string }>();
+  const canReadBilling = usePermission('billing:read');
+
+  const { data: billing, isLoading, isError, refetch } = useGetBillingStatusQuery(
+    { orgId: orgId! },
+    { skip: !orgId || !canReadBilling },
+  );
+
+  const billingState = billing?.billingState ?? 'none';
+
+  const planId: EffectivePlanId = (() => {
+    if (!billing) return 'none';
+    if (billing.planId) return billing.planId;
+    if (billing.subscription?.planId) return billing.subscription.planId as PlanId;
+    if (billingState === 'trial' || billingState === 'trial_grace') return 'trial';
+    return 'none';
+  })();
+
+  const limits: PlanLimits | null = (() => {
+    if (billing?.limits) return billing.limits;
+    if (planId !== 'none' && billingState !== 'trial_expired' && billingState !== 'canceled') {
+      return APPROVED_LIMITS[planId] ?? null;
+    }
+    return null;
+  })();
+
+  const isTrial = billingState === 'trial' || billingState === 'trial_grace';
+  const isExpired = billingState === 'trial_expired' || billingState === 'canceled';
+  const isPastDue = billingState === 'past_due';
+  const isActive =
+    billingState === 'active' || billingState === 'trial' || billingState === 'trial_grace';
+  const trialDaysLeft = billing?.trial?.daysRemaining ?? 0;
+  const graceDaysLeft = billing?.trial?.gracePeriodRemainingDays ?? 0;
+
+  function isFeatureAvailable(key: PlanGateKey): boolean {
+    // Non-billing-read users (e.g. Site Supervisor / Client) shouldn't be blocked by missing query;
+    // when billing isn't readable, fall back to permissive UI so RBAC handles visibility.
+    if (!canReadBilling) return true;
+    if (!limits || isExpired) return false;
+
+    if (key.startsWith('ai.')) {
+      const aiKey = key.slice(3) as keyof PlanLimits['ai'];
+      const val = limits.ai?.[aiKey];
+      return typeof val === 'boolean' ? val : false;
+    }
+    const featureKey = key as keyof PlanLimits['features'];
+    return Boolean(limits.features?.[featureKey]);
+  }
+
+  function canUseAgent(agentId: string): boolean {
+    if (agentId === 'support') return isFeatureAvailable('ai.supportChat');
+    if (agentId === 'coordinator') return isFeatureAvailable('ai.coordinatorRouting');
+    return isFeatureAvailable('ai.specialistAgents');
+  }
+
+  return {
+    billing,
+    billingState,
+    planId,
+    limits,
+    isLoading,
+    isError,
+    canReadBilling,
+    isTrial,
+    isExpired,
+    isPastDue,
+    isActive,
+    trialDaysLeft,
+    graceDaysLeft,
+    isFeatureAvailable,
+    canUseAgent,
+    refetch,
+  };
+}

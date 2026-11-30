@@ -2,12 +2,13 @@
  * billingApi — Live integration for SaaS billing and subscription management.
  */
 import { baseApi } from '../../services/baseApi';
-import type { TrialDTO } from '@siteflow/shared';
+import type { PlanId, PlanLimits, TrialDTO } from '@siteflow/shared';
 
-export type { TrialDTO };
+export type { TrialDTO, PlanId, PlanLimits };
 
 export interface BillingStatusResponse {
   billingState: 'trial' | 'trial_grace' | 'trial_expired' | 'active' | 'past_due' | 'canceled' | 'none';
+  planId: PlanId | null;
   trial: TrialDTO | null;
   subscription: {
     id: string;
@@ -18,12 +19,7 @@ export interface BillingStatusResponse {
     currentPeriodEnd: string | null;
     cancelAtPeriodEnd: boolean;
   } | null;
-  limits: {
-    activeProjects: number;
-    teamMembers: number;
-    storageGb: number;
-    aiTokensMonthly: number;
-  } | null;
+  limits: PlanLimits | null;
 }
 
 export interface CheckoutSessionResponse {

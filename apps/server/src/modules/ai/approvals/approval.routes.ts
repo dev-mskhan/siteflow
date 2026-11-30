@@ -2,7 +2,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { authenticate } from '../../auth/auth.middleware.js';
 import { organizationContext, requirePermission } from '../../rbac/permission.middleware.js';
-import { requirePlanFeature } from '../../billing/feature-gate.middleware.js';
+import { requireAiCapability } from '../../billing/feature-gate.middleware.js';
 import { handleGetApproval, handleApprove, handleReject } from './approval.handler.js';
 import {
   getApprovalSchemaDoc,
@@ -28,7 +28,7 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
     {
       schema: approveApprovalSchemaDoc,
       preHandler: [
-        requirePlanFeature('conversationalAi'),
+        requireAiCapability('bindingApprovals'),
         requirePermission('ai.approvals.decide'),
       ],
     },
@@ -40,7 +40,7 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
     {
       schema: rejectApprovalSchemaDoc,
       preHandler: [
-        requirePlanFeature('conversationalAi'),
+        requireAiCapability('bindingApprovals'),
         requirePermission('ai.approvals.decide'),
       ],
     },

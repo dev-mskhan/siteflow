@@ -5,6 +5,7 @@
 import React from 'react';
 import { NavLink, Outlet, useParams } from 'react-router-dom';
 import { cn } from '../../lib/cn';
+import { PlanGate } from '../../components/guards/PlanGate';
 
 const Tab: React.FC<{ to: string; label: string }> = ({ to, label }) => (
   <NavLink
@@ -42,7 +43,9 @@ export const CommercialShell: React.FC = () => {
         </nav>
       </div>
       <div className="flex-1 overflow-auto">
-        <Outlet />
+        <PlanGate require="costControl">
+          <Outlet />
+        </PlanGate>
       </div>
     </div>
   );

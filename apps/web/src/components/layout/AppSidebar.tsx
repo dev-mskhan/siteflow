@@ -1,20 +1,9 @@
 /**
  * AppSidebar — left navigation panel for the app shell.
  *
- * Nav structure uses expandable dropdown groups for submodules,
- * keeping the flat design language (no shadows, hairline borders,
- * font-mono labels).
- *
- * Groups:
- *   Dashboard    — flat link (top)
- *   Projects     — flat link
- *   Catalog ▾    — Suppliers, Subcontractors, Materials
- *   Pre-construction ▾ — Tenders
- *   Reports ▾    — Portfolio report
- *   Admin ▾      — Members, Settings, Billing, Exports, Notifications
- *
- * OrgSwitcher: shows current org name, clicking reveals a popover
- * listing all user orgs from listOrgs cache.
+ * Organized into clear workflow groups with both RBAC permission gates
+ * and subscription plan indicators (trial countdown, locked Pro+ badges,
+ * and a live plan summary card in the footer).
  */
 
 import React, { useEffect, useState } from 'react';
@@ -31,7 +20,6 @@ import {
   X,
   Building,
   Package,
-  HardHat,
   FileSearch,
   BarChart3,
   CreditCard,
@@ -43,12 +31,19 @@ import {
   MessageSquare,
   Activity,
   CheckCircle2,
+  Lock,
+  HelpCircle,
+  Gauge,
+  FileText,
+  ArrowUpRight,
 } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { Logo } from '../ui/Logo';
 import { PermissionGate } from '../guards/PermissionGate';
 import { useOrgContext } from '../../features/org/useOrgContext';
 import { useListOrgsQuery } from '../../features/org/orgApi';
+import { useBillingStatus } from '../../hooks/useBillingStatus';
+import { PLAN_DISPLAY_NAMES, type PlanGateKey } from '../../lib/planFeatures';
 import type { PermissionKey } from '../../lib/permissions';
 
 interface AppSidebarProps {
@@ -64,11 +59,17 @@ const NavItem: React.FC<{
   label: string;
   exact?: boolean;
   indent?: boolean;
-}> = ({ to, icon: Icon, label, exact, indent }) => {
+  planBadge?: string;
+  locked?: boolean;
+}> = ({ to, icon: Icon, label, exact, indent, planBadge, locked }) => {
   const location = useLocation();
-  const isActive = exact
-    ? location.pathname === to
-    : location.pathname === to || location.pathname.startsWith(`${to}/`);
+  const [pathOnly, queryOnly] = to.split('?');
+  const pathMatch = exact
+    ? location.pathname === pathOnly
+    : location.pathname === pathOnly || location.pathname.startsWith(`${pathOnly}/`);
+  const isActive = queryOnly
+    ? pathMatch && location.search === `?${queryOnly}`
+    : pathMatch && (!location.search || !to.includes('?')) && !(pathOnly.endsWith('/ai/chat') && location.search.includes('agent=support'));
 
   return (
     <Link
@@ -78,7 +79,9 @@ const NavItem: React.FC<{
         indent && 'pl-9',
         isActive
           ? 'bg-[var(--ink)] text-white'
-          : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]',
+          : locked
+            ? 'text-[var(--muted)]/75 hover:bg-[var(--surface-2)] hover:text-[var(--ink)]'
+            : 'text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]',
       )}
     >
       <Icon
@@ -88,7 +91,21 @@ const NavItem: React.FC<{
         )}
         strokeWidth={1.75}
       />
-      {label}
+      <span className="truncate">{label}</span>
+      {locked && (
+        <span
+          className={cn(
+            'ml-auto inline-flex items-center gap-1 font-mono text-[8px] uppercase tracking-[0.12em] px-1.5 py-0.5 border shrink-0',
+            isActive
+              ? 'border-white/30 text-white/90'
+              : 'border-[#fde68a] bg-[#fffbeb] text-[#92400e]',
+          )}
+          title={`Requires ${planBadge ?? 'paid'} plan`}
+        >
+          <Lock className="h-2.5 w-2.5" strokeWidth={2} />
+          {planBadge ?? 'Pro'}
+        </span>
+      )}
     </Link>
   );
 };
@@ -100,6 +117,8 @@ interface NavGroupItem {
   icon: React.ElementType;
   label: string;
   permission?: PermissionKey;
+  planFeature?: PlanGateKey;
+  planBadge?: string;
   exact?: boolean;
   section?: string;
 }
@@ -111,11 +130,14 @@ const NavGroup: React.FC<{
 }> = ({ label, icon: GroupIcon, items }) => {
   const location = useLocation();
   const groupId = React.useId();
-  const hasActiveChild = items.some((item) =>
-    item.exact
-      ? location.pathname === item.to
-      : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`),
-  );
+  const { isFeatureAvailable } = useBillingStatus();
+
+  const hasActiveChild = items.some((item) => {
+    const [pathOnly] = item.to.split('?');
+    return item.exact
+      ? location.pathname === pathOnly
+      : location.pathname === pathOnly || location.pathname.startsWith(`${pathOnly}/`);
+  });
   const [expanded, setExpanded] = useState(hasActiveChild);
 
   useEffect(() => {
@@ -168,6 +190,7 @@ const NavGroup: React.FC<{
           >
             <div id={groupId}>
               {items.map((item, index) => {
+                const locked = item.planFeature ? !isFeatureAvailable(item.planFeature) : false;
                 const link = item.permission ? (
                   <PermissionGate key={item.to} require={item.permission}>
                     <NavItem
@@ -176,6 +199,8 @@ const NavGroup: React.FC<{
                       label={item.label}
                       indent
                       exact={item.exact}
+                      locked={locked}
+                      planBadge={item.planBadge}
                     />
                   </PermissionGate>
                 ) : (
@@ -186,6 +211,8 @@ const NavGroup: React.FC<{
                     label={item.label}
                     indent
                     exact={item.exact}
+                    locked={locked}
+                    planBadge={item.planBadge}
                   />
                 );
                 const showSection = item.section && item.section !== items[index - 1]?.section;
@@ -214,18 +241,17 @@ const NavContent: React.FC = () => {
   const { orgId } = useParams<{ orgId: string }>();
 
   return (
-    <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-0.5">
-      {/* Dashboard — always flat at top */}
+    <nav aria-label="Workspace navigation" className="flex-1 overflow-y-auto px-2 py-3 space-y-0.5">
+      {/* Core workspace — flat at top */}
       <NavItem to={`/org/${orgId}/dashboard`} icon={LayoutDashboard} label="Dashboard" exact />
 
-      {/* Projects — flat */}
       <PermissionGate require="project:read">
         <NavItem to={`/org/${orgId}/projects`} icon={FolderKanban} label="Projects" />
       </PermissionGate>
 
-      {/* Catalog group */}
+      {/* Operations & Directories */}
       <NavGroup
-        label="Catalog"
+        label="Operations"
         icon={Boxes}
         items={[
           {
@@ -233,12 +259,15 @@ const NavContent: React.FC = () => {
             icon: Building,
             label: 'Suppliers',
             permission: 'supplier:read',
+            section: 'Catalog',
           },
           {
             to: `/org/${orgId}/subcontractors`,
             icon: HardHatIcon,
             label: 'Subcontractors',
             permission: 'project.subcontractor.read',
+            planFeature: 'subcontractorMgmt',
+            planBadge: 'Pro',
           },
           {
             to: `/org/${orgId}/materials`,
@@ -246,49 +275,77 @@ const NavContent: React.FC = () => {
             label: 'Materials',
             permission: 'material:read',
           },
+          {
+            to: `/org/${orgId}/tenders`,
+            icon: FileSearch,
+            label: 'Tenders',
+            section: 'Pre-construction',
+          },
         ]}
       />
 
-      {/* Pre-construction group */}
+      {/* AI & Intelligence — clearly separates Support Chat (Trial+) from 5 Specialist Agents (Paid) */}
       <NavGroup
-        label="Pre-construction"
-        icon={FileSearch}
-        items={[{ to: `/org/${orgId}/tenders`, icon: FileSearch, label: 'Tenders' }]}
-      />
-
-      {/* Reports group */}
-      <NavGroup
-        label="Reports"
-        icon={BarChart3}
-        items={[
-          { to: `/org/${orgId}/reports/portfolio`, icon: BarChart3, label: 'Portfolio report' },
-        ]}
-      />
-
-      {/* AI Assistant group */}
-      <NavGroup
-        label="AI Assistant"
+        label="AI & Agents"
         icon={Sparkles}
         items={[
           {
+            to: `/org/${orgId}/ai/chat?agent=support`,
+            icon: HelpCircle,
+            label: 'Support chat',
+            permission: 'ai.runs.create',
+            section: 'Assistant',
+          },
+          {
             to: `/org/${orgId}/ai/chat`,
             icon: MessageSquare,
-            label: 'Chat',
+            label: '5 AI Agents',
+            permission: 'ai.runs.create',
+            planFeature: 'ai.specialistAgents',
+            planBadge: 'Starter',
           },
           {
             to: `/org/${orgId}/ai/runs`,
             icon: Activity,
-            label: 'Runs',
+            label: 'Agent runs',
+            permission: 'ai.runs.read',
+            planFeature: 'ai.specialistAgents',
+            planBadge: 'Starter',
+            section: 'Monitoring',
           },
           {
             to: `/org/${orgId}/ai/approvals`,
             icon: CheckCircle2,
             label: 'Approvals',
+            permission: 'ai.approvals.decide',
+            planFeature: 'ai.bindingApprovals',
+            planBadge: 'Pro',
+          },
+          {
+            to: `/org/${orgId}/ai/usage`,
+            icon: Gauge,
+            label: 'AI usage',
+            permission: 'ai.runs.read',
           },
         ]}
       />
 
-      {/* Admin group */}
+      {/* Reports */}
+      <NavGroup
+        label="Reports"
+        icon={BarChart3}
+        items={[
+          {
+            to: `/org/${orgId}/reports/portfolio`,
+            icon: BarChart3,
+            label: 'Portfolio report',
+            planFeature: 'advancedReporting',
+            planBadge: 'Pro',
+          },
+        ]}
+      />
+
+      {/* Administration */}
       <NavGroup
         label="Admin"
         icon={Settings}
@@ -303,23 +360,28 @@ const NavContent: React.FC = () => {
           {
             to: `/org/${orgId}/settings`,
             icon: Settings,
-            label: 'Settings',
+            label: 'General',
             permission: 'settings:read',
             section: 'Workspace',
             exact: true,
+          },
+          {
+            to: `/org/${orgId}/settings/profile`,
+            icon: FileText,
+            label: 'Org profile',
+            permission: 'organization:read',
           },
           {
             to: `/org/${orgId}/settings/notifications`,
             icon: Bell,
             label: 'Notifications',
             permission: 'settings:read',
-            section: 'Workspace',
           },
           {
             to: `/org/${orgId}/settings/billing`,
             icon: CreditCard,
-            label: 'Billing',
-            permission: 'settings:read',
+            label: 'Billing & plan',
+            permission: 'billing:read',
             section: 'Finance & data',
           },
           {
@@ -327,10 +389,143 @@ const NavContent: React.FC = () => {
             icon: Download,
             label: 'Exports',
             permission: 'settings:read',
+            planFeature: 'advancedReporting',
+            planBadge: 'Pro',
           },
         ]}
       />
     </nav>
+  );
+};
+
+// ─── Sidebar Plan Footer ──────────────────────────────────────────────────────
+
+const SidebarPlanFooter: React.FC = () => {
+  const { orgId } = useParams<{ orgId: string }>();
+  const { canReadBilling, billingState, planId, trialDaysLeft, graceDaysLeft, billing, isLoading } =
+    useBillingStatus();
+
+  if (!canReadBilling) {
+    return (
+      <div className="border-t border-[var(--hairline-2)] px-3 py-3">
+        <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--muted)]">
+          SiteFlow Workspace
+        </p>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="border-t border-[var(--hairline-2)] p-2.5">
+        <div className="h-14 animate-pulse border border-[var(--hairline-2)] bg-[var(--surface-2)]" />
+      </div>
+    );
+  }
+
+  if (billingState === 'trial') {
+    return (
+      <div className="border-t border-[var(--hairline-2)] p-2.5">
+        <div className="border border-[#bbf7d0] bg-[#f0fdf4] p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#166534] font-semibold">
+              Free Trial
+            </span>
+            <span className="font-mono text-[9px] text-[#166534]">
+              {trialDaysLeft}d left
+            </span>
+          </div>
+          <p className="mt-1 text-[11px] leading-snug text-[#166534]/90">
+            Support chat active. Upgrade to unlock 5 AI agents.
+          </p>
+          <Link
+            to={`/org/${orgId}/settings/billing?plan=starter`}
+            className="mt-2 inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[#166534] font-semibold hover:underline"
+          >
+            Upgrade plan <ArrowUpRight className="h-3 w-3" strokeWidth={2} />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (billingState === 'trial_grace' || billingState === 'past_due') {
+    return (
+      <div className="border-t border-[var(--hairline-2)] p-2.5">
+        <div className="border border-[#fde68a] bg-[#fffbeb] p-2.5">
+          <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#92400e] font-semibold">
+            {billingState === 'trial_grace'
+              ? `Grace period · ${graceDaysLeft}d left`
+              : 'Payment past due'}
+          </p>
+          <Link
+            to={`/org/${orgId}/settings/billing`}
+            className="mt-1.5 inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[#92400e] font-semibold hover:underline"
+          >
+            {billingState === 'trial_grace' ? 'Subscribe now' : 'Update payment'}{' '}
+            <ArrowUpRight className="h-3 w-3" strokeWidth={2} />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (billingState === 'trial_expired' || billingState === 'canceled') {
+    return (
+      <div className="border-t border-[var(--hairline-2)] p-2.5">
+        <div className="border border-[#fecaca] bg-[#fef2f2] p-2.5">
+          <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#991b1b] font-semibold">
+            {billingState === 'trial_expired' ? 'Trial expired' : 'Plan canceled'}
+          </p>
+          <Link
+            to={`/org/${orgId}/settings/billing`}
+            className="mt-1.5 inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[#991b1b] font-semibold hover:underline"
+          >
+            Reactivate plan <ArrowUpRight className="h-3 w-3" strokeWidth={2} />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (billingState === 'active') {
+    const label = billing?.subscription?.planName ?? PLAN_DISPLAY_NAMES[planId];
+    return (
+      <div className="border-t border-[var(--hairline-2)] p-2.5">
+        <Link
+          to={`/org/${orgId}/settings/billing`}
+          className="flex items-center justify-between border border-[var(--hairline-2)] bg-[var(--paper)] px-2.5 py-2 hover:bg-[var(--surface-2)] transition-colors"
+        >
+          <div>
+            <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--muted)]">
+              Current plan
+            </p>
+            <p className="text-xs font-medium text-[var(--ink)]">{label}</p>
+          </div>
+          {planId === 'starter' && (
+            <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--muted)]">
+              Upgrade →
+            </span>
+          )}
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border-t border-[var(--hairline-2)] p-2.5">
+      <div className="border border-[var(--hairline-2)] bg-[var(--paper)] p-2.5">
+        <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--muted)]">
+          No active plan
+        </p>
+        <Link
+          to={`/org/${orgId}/settings/billing`}
+          className="mt-1 inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--ink)] hover:underline"
+        >
+          Start free trial <ArrowUpRight className="h-3 w-3" strokeWidth={2} />
+        </Link>
+      </div>
+    </div>
   );
 };
 
@@ -340,16 +535,24 @@ const OrgSwitcher: React.FC = () => {
   const { orgId } = useParams<{ orgId: string }>();
   const navigate = useNavigate();
   const { org } = useOrgContext();
+  const { planId, isTrial, isExpired } = useBillingStatus();
   const { data } = useListOrgsQuery();
   const [open, setOpen] = useState(false);
 
   const orgs = data?.organizations ?? [];
+  const activePlanLabel = isExpired
+    ? 'Expired'
+    : isTrial
+      ? 'Trial'
+      : PLAN_DISPLAY_NAMES[planId];
 
   return (
     <div className="relative">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label="Switch workspace"
         className="w-full flex items-center justify-between gap-2 px-3 py-2.5 border border-[var(--hairline-2)] bg-[var(--paper)] hover:bg-[var(--surface-2)] transition-colors duration-[120ms] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ink)]"
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -361,7 +564,7 @@ const OrgSwitcher: React.FC = () => {
               {org?.name ?? 'Loading…'}
             </p>
             <p className="font-mono text-[9px] text-[var(--muted)] truncate leading-tight">
-              {org?.slug}
+              {org?.slug ? `${org.slug} · ${activePlanLabel}` : activePlanLabel}
             </p>
           </div>
         </div>
@@ -442,31 +645,23 @@ const OrgSwitcher: React.FC = () => {
 export const AppSidebar: React.FC<AppSidebarProps> = ({ open, onClose }) => {
   return (
     <>
-      {/* Desktop sidebar — conditionally rendered so flex recalculates when closed */}
+      {/* Desktop sidebar */}
       {open && (
-        <aside className="hidden md:flex w-56 shrink-0 flex-col border-r border-[var(--hairline-2)] bg-[var(--surface)]">
+        <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-[var(--hairline-2)] bg-[var(--surface)]">
           <div className="flex flex-col h-full">
-            {/* Logo */}
             <div className="flex items-center justify-between border-b border-[var(--hairline-2)] px-3 py-3.5">
               <Link to="/" aria-label="SiteFlow home">
                 <Logo size="sm" />
               </Link>
             </div>
 
-            {/* Org switcher */}
             <div className="px-2 py-2 border-b border-[var(--hairline-2)]">
               <OrgSwitcher />
             </div>
 
-            {/* Nav */}
             <NavContent />
 
-            {/* Footer */}
-            <div className="border-t border-[var(--hairline-2)] px-3 py-3">
-              <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--muted)]">
-                SiteFlow
-              </p>
-            </div>
+            <SidebarPlanFooter />
           </div>
         </aside>
       )}
@@ -490,7 +685,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ open, onClose }) => {
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] as const }}
-              className="md:hidden fixed inset-y-0 left-0 z-50 flex w-56 flex-col border-r border-[var(--hairline-2)] bg-[var(--surface)]"
+              className="md:hidden fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-[var(--hairline-2)] bg-[var(--surface)]"
             >
               <div className="flex items-center justify-between border-b border-[var(--hairline-2)] px-3 py-3.5">
                 <Logo size="sm" />
@@ -507,6 +702,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ open, onClose }) => {
                 <OrgSwitcher />
               </div>
               <NavContent />
+              <SidebarPlanFooter />
             </motion.aside>
           </>
         )}

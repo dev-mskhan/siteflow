@@ -158,16 +158,20 @@ export const AISettingsPage: React.FC = () => {
           </p>
           <div className="mt-4 space-y-2">
             <div className="flex items-center justify-between text-sm">
+              <span className="text-[var(--muted)]">Free Trial</span>
+              <span className="font-mono text-[var(--ink)]">25,000 tokens · Support Chat only</span>
+            </div>
+            <div className="flex items-center justify-between text-sm">
               <span className="text-[var(--muted)]">Starter</span>
-              <span className="font-mono text-[var(--ink)]">100,000 tokens/month</span>
+              <span className="font-mono text-[var(--ink)]">100,000 tokens/mo · 5 Agents (cheap)</span>
             </div>
             <div className="flex items-center justify-between text-sm">
               <span className="text-[var(--muted)]">Professional</span>
-              <span className="font-mono text-[var(--ink)]">500,000 tokens/month</span>
+              <span className="font-mono text-[var(--ink)]">500,000 tokens/mo · Coordinator + Voice (balanced)</span>
             </div>
             <div className="flex items-center justify-between text-sm">
               <span className="text-[var(--muted)]">Enterprise</span>
-              <span className="font-mono text-[var(--ink)]">2,000,000 tokens/month</span>
+              <span className="font-mono text-[var(--ink)]">2,000,000 tokens/mo · Frontier Strong + 10 concurrent</span>
             </div>
           </div>
           <p className="mt-4 text-xs text-[var(--muted)]">

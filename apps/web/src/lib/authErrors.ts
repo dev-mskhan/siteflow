@@ -14,6 +14,24 @@ export interface ServerError {
   code: string;
   message: string;
   details?: unknown;
+  metadata?: Record<string, unknown>;
+}
+
+const PLAN_UPGRADE_CODES = new Set([
+  'FEATURE_RESTRICTED',
+  'LIMIT_EXCEEDED',
+  'TRIAL_EXPIRED',
+  'NO_ENTITLEMENT',
+  'NO_ACTIVE_SUBSCRIPTION',
+  'ACCESS_RESTRICTED',
+  'AI_USAGE_LIMIT_EXCEEDED',
+]);
+
+export function isPlanUpgradeError(
+  error: FetchBaseQueryError | SerializedError | undefined,
+): boolean {
+  const serverErr = getServerError(error);
+  return Boolean(serverErr?.code && PLAN_UPGRADE_CODES.has(serverErr.code));
 }
 
 const SAFE_UNEXPECTED_ERROR = 'Something went wrong. Please try again.';
@@ -63,8 +81,20 @@ export function getServerError(
   }
 
   if ('status' in error && error.data && typeof error.data === 'object') {
-    const data = error.data as { error?: ServerError };
-    if (data.error) return data.error;
+    const data = error.data as {
+      error?: ServerError | string;
+      code?: string;
+      message?: string;
+      metadata?: Record<string, unknown>;
+    };
+    if (data.error && typeof data.error === 'object') return data.error;
+    if (typeof data.message === 'string') {
+      return {
+        code: data.code ?? 'UNKNOWN',
+        message: data.message,
+        metadata: data.metadata,
+      };
+    }
   }
 
   return { code: 'UNKNOWN', message: SAFE_UNEXPECTED_ERROR };
@@ -102,11 +132,21 @@ export function toastErrorMessage(error: FetchBaseQueryError | SerializedError |
 
   if ('status' in error) {
     const { status } = error;
+    const serverErr = getServerError(error);
 
     if (status === 429) {
-      return 'Too many attempts. Please try again in 15 minutes.';
+      if (serverErr?.code === 'AI_USAGE_LIMIT_EXCEEDED' && serverErr.message) {
+        return serverErr.message;
+      }
+      return 'Too many attempts. Please try again in a moment.';
     }
     if (status === 403) {
+      if (serverErr?.code && PLAN_UPGRADE_CODES.has(serverErr.code) && serverErr.message) {
+        return serverErr.message;
+      }
+      if (serverErr?.message && serverErr.code !== 'UNKNOWN') {
+        return serverErr.message;
+      }
       return "You don't have permission to perform this action.";
     }
     if (status === 404) {
@@ -122,7 +162,11 @@ export function toastErrorMessage(error: FetchBaseQueryError | SerializedError |
       return SAFE_UNEXPECTED_ERROR;
     }
 
-    return getServerError(error)?.message ?? SAFE_UNEXPECTED_ERROR;
+    return serverErr?.message ?? SAFE_UNEXPECTED_ERROR;
+  }
+
+  if ('message' in error && typeof error.message === 'string' && error.message) {
+    return error.message;
   }
 
   return SAFE_UNEXPECTED_ERROR;

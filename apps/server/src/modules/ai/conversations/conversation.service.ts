@@ -5,6 +5,7 @@ import { ConversationRepository } from './conversation.repository.js';
 import { AgentRunService } from '../runs/agent-run.service.js';
 import { getAgent } from '../core/agent-registry.js';
 import { guardInput } from '../guardrails/input-guard.js';
+import { entitlementService } from '../../billing/entitlement.service.js';
 import type { AgentConversation, AgentMessage } from '@siteflow/database/schema';
 
 const tracer = trace.getTracer('ai-conversation-service');
@@ -38,6 +39,14 @@ export class ConversationService {
       if (!manifest.supportedChannels.includes('chat')) {
         throw new Error(`Agent "${input.agent}" does not support chat channel`);
       }
+
+      // Enforce plan entitlement for the requested agent before creating the thread
+      await entitlementService.assertCanStartAiRun(input.organizationId, {
+        agent: input.agent,
+        channel: 'chat',
+        trigger: 'USER',
+        checkConcurrency: false,
+      });
 
       return this.repo.createConversation({
         organizationId: input.organizationId,

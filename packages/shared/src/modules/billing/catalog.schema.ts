@@ -23,6 +23,38 @@ export const SubscriptionStatusSchema = z.enum([
 ]);
 export type SubscriptionStatus = z.infer<typeof SubscriptionStatusSchema>;
 
+export const AiModelTierCapSchema = z.enum(['cheap', 'balanced', 'strong']);
+export type AiModelTierCap = z.infer<typeof AiModelTierCapSchema>;
+
+export const PlanAiEntitlementsSchema = z.object({
+  /** Dashboard support & help assistant (available on ALL plans including Trial) */
+  supportChat: z.boolean(),
+  /** Access to the 5 specialist construction agents (cost, procurement, compliance, estimating-boq, reports) */
+  specialistAgents: z.boolean(),
+  /** Coordinator multi-agent auto-routing */
+  coordinatorRouting: z.boolean(),
+  /** Direct async API runs (POST /ai/runs) */
+  apiRuns: z.boolean(),
+  /** Voice message transcription channel */
+  voiceInput: z.boolean(),
+  /** Persistent org AI memory & OKF knowledge proposals */
+  memoryAndLearning: z.boolean(),
+  /** Binding tool calls & human-in-the-loop approval workflows */
+  bindingApprovals: z.boolean(),
+  /** Highest model tier allowed for this plan */
+  maxModelTier: AiModelTierCapSchema,
+  /** Per-run hard limits enforced by RunContext + runner.ts */
+  runLimits: z.object({
+    maxSteps: z.number().int().positive(),
+    maxToolCalls: z.number().int().positive(),
+    maxTokensPerRun: z.number().int().positive(),
+    timeoutMs: z.number().int().positive(),
+  }),
+  /** Max concurrent active AI jobs per organization */
+  maxConcurrentRuns: z.number().int().positive(),
+});
+export type PlanAiEntitlements = z.infer<typeof PlanAiEntitlementsSchema>;
+
 export const PlanLimitsSchema = z.object({
   activeProjects: z.number().int().nonnegative(),
   teamMembers: z.number().int().nonnegative(),
@@ -30,14 +62,17 @@ export const PlanLimitsSchema = z.object({
   aiTokensMonthly: z.number().int().nonnegative(), // AI assistant token budget per billing cycle
   // Feature flags — which capabilities are available on this plan
   features: z.object({
+    documentAi: z.boolean(),             // Document ingestion, BOQ extraction & invoice OCR
     procurementChain: z.boolean(),       // Full procurement (MR→quote→approval→PO→committed→delivery→receipt→inventory)
     subcontractorMgmt: z.boolean(),      // Subcontractor management + retainage
     changeOrders: z.boolean(),           // Change order approval workflow
     aiaPaymentApps: z.boolean(),         // AIA G702/G703 payment apps + certified retainage
     costControl: z.boolean(),            // Committed costs + commercial/financial summary + cost transactions
-    conversationalAi: z.boolean(),       // AI chat + specialized agents + approvals + voice + memory
+    conversationalAi: z.boolean(),       // Specialist AI agents & project conversational workflows (paid plans)
     advancedReporting: z.boolean(),      // Portfolio/executive-summary reports + CSV export
   }),
+  /** Structured AI layer caps & capabilities per plan */
+  ai: PlanAiEntitlementsSchema,
 });
 export type PlanLimits = z.infer<typeof PlanLimitsSchema>;
 
@@ -114,15 +149,33 @@ export const APPROVED_LIMITS: Record<PlanId, PlanLimits> = {
     activeProjects: 2,
     teamMembers: 5,
     storageGb: 5,
-    aiTokensMonthly: 100_000,
+    aiTokensMonthly: 25_000, // Support chat allowance during 14-day trial
     features: {
+      documentAi: false,
       procurementChain: true,
       subcontractorMgmt: true,
       changeOrders: true,
       aiaPaymentApps: true,
       costControl: true,
-      conversationalAi: true,
+      conversationalAi: false, // Trial provides Dashboard Support Chat only, not the 5 specialist agents
       advancedReporting: true,
+    },
+    ai: {
+      supportChat: true,
+      specialistAgents: false,
+      coordinatorRouting: false,
+      apiRuns: false,
+      voiceInput: false,
+      memoryAndLearning: false,
+      bindingApprovals: false,
+      maxModelTier: 'cheap',
+      runLimits: {
+        maxSteps: 6,
+        maxToolCalls: 3,
+        maxTokensPerRun: 4_000,
+        timeoutMs: 30_000,
+      },
+      maxConcurrentRuns: 1,
     },
   },
   starter: {
@@ -131,13 +184,31 @@ export const APPROVED_LIMITS: Record<PlanId, PlanLimits> = {
     storageGb: 50,
     aiTokensMonthly: 100_000,
     features: {
+      documentAi: true,
       procurementChain: false,
       subcontractorMgmt: false,
       changeOrders: false,
       aiaPaymentApps: false,
       costControl: false,
-      conversationalAi: true,        // ✅ ENABLED: Starter gets AI chat with 100K token limit
+      conversationalAi: true, // All 5 specialist agents enabled with Starter caps
       advancedReporting: false,
+    },
+    ai: {
+      supportChat: true,
+      specialistAgents: true,
+      coordinatorRouting: false,
+      apiRuns: false,
+      voiceInput: false,
+      memoryAndLearning: false,
+      bindingApprovals: false,
+      maxModelTier: 'cheap',
+      runLimits: {
+        maxSteps: 10,
+        maxToolCalls: 6,
+        maxTokensPerRun: 15_000,
+        timeoutMs: 60_000,
+      },
+      maxConcurrentRuns: 1,
     },
   },
   professional: {
@@ -146,6 +217,7 @@ export const APPROVED_LIMITS: Record<PlanId, PlanLimits> = {
     storageGb: 250,
     aiTokensMonthly: 500_000,
     features: {
+      documentAi: true,
       procurementChain: true,
       subcontractorMgmt: true,
       changeOrders: true,
@@ -154,6 +226,23 @@ export const APPROVED_LIMITS: Record<PlanId, PlanLimits> = {
       conversationalAi: true,
       advancedReporting: true,
     },
+    ai: {
+      supportChat: true,
+      specialistAgents: true,
+      coordinatorRouting: true,
+      apiRuns: true,
+      voiceInput: true,
+      memoryAndLearning: true,
+      bindingApprovals: true,
+      maxModelTier: 'balanced',
+      runLimits: {
+        maxSteps: 20,
+        maxToolCalls: 15,
+        maxTokensPerRun: 50_000,
+        timeoutMs: 120_000,
+      },
+      maxConcurrentRuns: 3,
+    },
   },
   enterprise: {
     activeProjects: 100,
@@ -161,6 +250,7 @@ export const APPROVED_LIMITS: Record<PlanId, PlanLimits> = {
     storageGb: 1000,
     aiTokensMonthly: 2_000_000,
     features: {
+      documentAi: true,
       procurementChain: true,
       subcontractorMgmt: true,
       changeOrders: true,
@@ -168,6 +258,23 @@ export const APPROVED_LIMITS: Record<PlanId, PlanLimits> = {
       costControl: true,
       conversationalAi: true,
       advancedReporting: true,
+    },
+    ai: {
+      supportChat: true,
+      specialistAgents: true,
+      coordinatorRouting: true,
+      apiRuns: true,
+      voiceInput: true,
+      memoryAndLearning: true,
+      bindingApprovals: true,
+      maxModelTier: 'strong',
+      runLimits: {
+        maxSteps: 35,
+        maxToolCalls: 30,
+        maxTokensPerRun: 120_000,
+        timeoutMs: 180_000,
+      },
+      maxConcurrentRuns: 10,
     },
   },
 };
@@ -233,7 +340,7 @@ export const APPROVED_PLANS: Record<PlanId, PlanDefinition> = {
     id: 'trial',
     name: 'Starter',
     tier: 'Starter',
-    description: 'Free 14-day trial with full Professional features and lower caps.',
+    description: 'Free 14-day trial with core workspace access and Dashboard Support Chat.',
     limits: APPROVED_LIMITS.trial,
     isActive: true,
     prices: [], // Trial has no Stripe prices — free and time-limited

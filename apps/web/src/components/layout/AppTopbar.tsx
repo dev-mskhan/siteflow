@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Menu, ChevronDown, LogOut, Settings, User, Sparkles } from 'lucide-react';
+import { Menu, ChevronDown, LogOut, Settings, User } from 'lucide-react';
 import { NotificationBell } from '../ui/NotificationBell';
 import { AskAIButton } from '../ai/AskAIButton';
 import { cn } from '../../lib/cn';
@@ -11,7 +11,8 @@ import { useLogoutMutation } from '../../features/auth/authApi';
 import { useAppDispatch } from '../../app/store';
 import { authCleared } from '../../features/auth/authSlice';
 import { orgContextCleared } from '../../features/org/orgSlice';
-import { useToast } from '../ui/Toast';
+import { useBillingStatus } from '../../hooks/useBillingStatus';
+import { PLAN_DISPLAY_NAMES } from '../../lib/planFeatures';
 import { useParams } from 'react-router-dom';
 
 interface AppTopbarProps {
@@ -23,12 +24,25 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({ sidebarOpen, onToggleSideb
   const { user } = useAuth();
   const { org } = useOrgContext();
   const { orgId } = useParams<{ orgId: string }>();
+  const { planId, isTrial, isExpired, trialDaysLeft, canReadBilling, isFeatureAvailable } =
+    useBillingStatus();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const { error: toastErr } = useToast();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   const [logout, { isLoading: loggingOut }] = useLogoutMutation();
+
+  const topbarAiAgent = isFeatureAvailable('ai.coordinatorRouting')
+    ? { agent: 'coordinator', label: 'AI Assistant' }
+    : isFeatureAvailable('ai.specialistAgents')
+      ? { agent: 'cost-financial', label: 'Cost & Finance AI' }
+      : { agent: 'support', label: 'Support Chat' };
+
+  const planPillText = isExpired
+    ? `${PLAN_DISPLAY_NAMES[planId]} · Expired`
+    : isTrial
+      ? `Free Trial · ${trialDaysLeft}d`
+      : PLAN_DISPLAY_NAMES[planId];
 
   const handleLogout = async () => {
     try {
@@ -58,10 +72,10 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({ sidebarOpen, onToggleSideb
           <Menu className="h-4 w-4" strokeWidth={2} />
         </button>
 
-        {/* Org name breadcrumb */}
+        {/* Org name + plan breadcrumb */}
         {org && (
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--muted)]">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink)] truncate">
               {org.name}
             </span>
             {org.status !== 'ACTIVE' && (
@@ -69,13 +83,32 @@ export const AppTopbar: React.FC<AppTopbarProps> = ({ sidebarOpen, onToggleSideb
                 {org.status}
               </span>
             )}
+            {canReadBilling && planId !== 'none' && (
+              <Link
+                to={`/org/${orgId}/settings/billing`}
+                className={cn(
+                  'hidden sm:inline-flex font-mono text-[9px] uppercase tracking-[0.12em] border px-1.5 py-0.5 transition-colors',
+                  isExpired
+                    ? 'border-[#fecaca] bg-[#fef2f2] text-[#991b1b]'
+                    : isTrial
+                      ? 'border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]'
+                      : 'border-[var(--hairline-2)] bg-[var(--surface-2)] text-[var(--muted)] hover:text-[var(--ink)]',
+                )}
+              >
+                {planPillText}
+              </Link>
+            )}
           </div>
         )}
       </div>
 
       {/* Right: AI assistant + notification bell + user avatar menu */}
       <div className="flex items-center gap-1">
-        <AskAIButton agent="coordinator" agentLabel="AI Assistant" variant="icon" />
+        <AskAIButton
+          agent={topbarAiAgent.agent}
+          agentLabel={topbarAiAgent.label}
+          variant="icon"
+        />
         <NotificationBell />
         <div className="relative">
           <button

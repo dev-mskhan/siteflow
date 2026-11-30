@@ -9,7 +9,7 @@
 //   - Limits are resolved from plan tier defaults, never from user input
 //   - The context is frozen after construction (Object.freeze)
 
-import type { AgentName, RunLimits } from './types.js';
+import type { AgentName, ModelTier, RunLimits } from './types.js';
 import { DEFAULT_RUN_LIMITS } from './types.js';
 import { TenantLeakError } from './errors.js';
 import type { AgentRun } from '@siteflow/database/schema';
@@ -35,6 +35,8 @@ export interface RunContext {
   readonly provider?: string;
   /** Underlying model name */
   readonly model?: string;
+  /** Effective model tier resolved from agent manifest + organization plan */
+  readonly modelTier?: ModelTier;
   /** Initial input snapshot provided when the run was created */
   readonly input?: Record<string, unknown>;
   /** Hard resource limits for this run */
@@ -63,6 +65,7 @@ export function buildRunContext(
   run: Pick<AgentRun, 'id' | 'organizationId' | 'agent' | 'createdBy'> &
     Partial<Pick<AgentRun, 'projectId' | 'correlationId' | 'provider' | 'model' | 'inputSnapshot'>>,
   limits: RunLimits = DEFAULT_RUN_LIMITS,
+  modelTier?: ModelTier,
 ): RunContext {
   const ctx: RunContext = {
     runId: run.id,
@@ -73,6 +76,7 @@ export function buildRunContext(
     correlationId: run.correlationId ?? undefined,
     provider: run.provider ?? undefined,
     model: run.model ?? undefined,
+    modelTier,
     input: (run.inputSnapshot as Record<string, unknown>) ?? undefined,
     limits,
     startedAt: new Date(),

@@ -17,6 +17,32 @@ import { coordinatorOutputSchema } from '../agents/coordinator/output.schema.js'
 import { PROMPT_VERSION as COORDINATOR_PROMPT_VERSION } from '../agents/coordinator/prompts.js';
 import { reportsOutputSchema } from '../agents/reports/output.schema.js';
 import { PROMPT_VERSION as REPORTS_PROMPT_VERSION } from '../agents/reports/prompts.js';
+import { supportOutputSchema } from '../agents/support/output.schema.js';
+import { PROMPT_VERSION as SUPPORT_PROMPT_VERSION } from '../agents/support/prompts.js';
+
+const TIER_RANK: Record<ModelTier, number> = {
+  cheap: 0,
+  balanced: 1,
+  strong: 2,
+};
+
+/**
+ * Resolves the effective model tier for an agent run given the agent's desired tier
+ * and the organization plan's maxModelTier cap.
+ *
+ * - Trial / Starter (`maxModelTier: 'cheap'`): clamped to `'cheap'`
+ * - Professional (`maxModelTier: 'balanced'`): capped at `'balanced'`
+ * - Enterprise (`maxModelTier: 'strong'`): specialist agents unlock up to `'strong'`
+ */
+export function resolveEffectiveModelTier(
+  agentTier: ModelTier,
+  planMaxTier: ModelTier,
+): ModelTier {
+  if (planMaxTier === 'strong' && agentTier !== 'cheap') {
+    return 'strong';
+  }
+  return TIER_RANK[agentTier] <= TIER_RANK[planMaxTier] ? agentTier : planMaxTier;
+}
 
 export interface AgentManifest {
   name: AgentName;
@@ -50,6 +76,17 @@ export function listAgents(): AgentManifest[] {
 // ── Built-in Agent Registrations ─────────────────────────────────────────────
 
 registerAgent({
+  name: 'support',
+  version: '1.0.0',
+  promptVersion: SUPPORT_PROMPT_VERSION,
+  inputSchema: z.object({ question: z.string().optional() }).passthrough(),
+  outputSchema: supportOutputSchema,
+  allowedTools: ['read_okf_page'],
+  tier: 'cheap',
+  supportedChannels: ['chat'],
+});
+
+registerAgent({
   name: 'cost-financial',
   version: '1.0.0',
   promptVersion: COST_FINANCIAL_PROMPT_VERSION,
@@ -64,7 +101,7 @@ registerAgent({
     'get_budget_summary',
     'list_financial_audit_events',
   ],
-  tier: 'cheap',
+  tier: 'balanced',
   supportedChannels: ['api', 'chat'],
 });
 
@@ -83,7 +120,7 @@ registerAgent({
     'get_procurement_report',
     'check_delivery_status',
   ],
-  tier: 'cheap',
+  tier: 'balanced',
   supportedChannels: ['api', 'chat'],
 });
 
@@ -149,7 +186,7 @@ registerAgent({
     'get_expiring_items',
     'search_knowledge_base',
   ],
-  tier: 'cheap',
+  tier: 'balanced',
   supportedChannels: ['api', 'chat'],
 });
 

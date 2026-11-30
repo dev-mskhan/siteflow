@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { requireProjectPermission } from '../core/project.middleware.js';
+import { requirePlanFeature } from '../../billing/feature-gate.middleware.js';
 import {
   handleApproveScheduleOfValues,
   handleCreateScheduleOfValues,
@@ -30,7 +31,7 @@ const response = { type: 'object', additionalProperties: true } as const;
 export const scheduleOfValuesRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post(base, {
     schema: { tags: ['commercial'], summary: 'Create a schedule of values', params, response: { 201: response } },
-    preHandler: [requireProjectPermission('project.schedule_of_values.create')],
+    preHandler: [requirePlanFeature('aiaPaymentApps'), requireProjectPermission('project.schedule_of_values.create')],
   }, handleCreateScheduleOfValues);
   fastify.get(base, {
     schema: { tags: ['commercial'], summary: 'List project schedules of values', params, response: { 200: response } },
@@ -42,15 +43,15 @@ export const scheduleOfValuesRoutes: FastifyPluginAsync = async (fastify) => {
   }, handleGetScheduleOfValues);
   fastify.patch(`${base}/:scheduleOfValuesId`, {
     schema: { tags: ['commercial'], summary: 'Update a schedule-of-values revision', params, response: { 200: response } },
-    preHandler: [requireProjectPermission('project.schedule_of_values.update')],
+    preHandler: [requirePlanFeature('aiaPaymentApps'), requireProjectPermission('project.schedule_of_values.update')],
   }, handleUpdateScheduleOfValues);
   fastify.post(`${base}/:scheduleOfValuesId/submit`, {
     schema: { tags: ['commercial'], summary: 'Submit a schedule-of-values revision', params, body, response: { 200: response } },
-    preHandler: [requireProjectPermission('project.schedule_of_values.submit')],
+    preHandler: [requirePlanFeature('aiaPaymentApps'), requireProjectPermission('project.schedule_of_values.submit')],
   }, handleSubmitScheduleOfValues);
   fastify.post(`${base}/:scheduleOfValuesId/approve`, {
     schema: { tags: ['commercial'], summary: 'Approve a schedule-of-values revision', params, body, response: { 200: response } },
-    preHandler: [requireProjectPermission('project.schedule_of_values.approve')],
+    preHandler: [requirePlanFeature('aiaPaymentApps'), requireProjectPermission('project.schedule_of_values.approve')],
   }, handleApproveScheduleOfValues);
   fastify.get(`${base}/:scheduleOfValuesId/progress`, {
     schema: { tags: ['commercial'], summary: 'Read schedule-of-values progress', params, response: { 200: response } },

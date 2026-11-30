@@ -122,6 +122,8 @@ export const serverEnv = createEnv({
     GOOGLE_API_KEY: z.string().optional(),
     /** Concrete model name for the "cheap" tier (fast, low cost) */
     AI_MODEL_CHEAP: z.string().default('gpt-4o-mini'),
+    /** Concrete model name for the "balanced" tier (Professional tier default; falls back to AI_MODEL_STRONG) */
+    AI_MODEL_BALANCED: z.string().optional(),
     /** Concrete model name for the "strong" tier (capable, higher cost) */
     AI_MODEL_STRONG: z.string().default('gpt-4o'),
     /** Hard daily spend cap per organisation in USD (0 = unlimited) */

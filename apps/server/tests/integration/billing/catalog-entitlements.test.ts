@@ -648,14 +648,13 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
       });
       const projectId = projectRes.json().data.id;
 
-      // Test all gated features — should all succeed
+      // Test commercial & reporting features + support chat on Trial
       const tests = [
         { method: 'POST', url: `/api/v1/organizations/${orgId}/projects/${projectId}/material-requests`, feature: 'procurementChain' },
         { method: 'POST', url: `/api/v1/organizations/${orgId}/subcontractors`, feature: 'subcontractorMgmt' },
         { method: 'POST', url: `/api/v1/organizations/${orgId}/projects/${projectId}/change-orders`, feature: 'changeOrders' },
         { method: 'POST', url: `/api/v1/organizations/${orgId}/projects/${projectId}/payment-applications`, feature: 'aiaPaymentApps' },
         { method: 'GET', url: `/api/v1/organizations/${orgId}/projects/${projectId}/commercial-summary`, feature: 'costControl' },
-        { method: 'POST', url: `/api/v1/organizations/${orgId}/ai/conversations`, feature: 'conversationalAi' },
         { method: 'GET', url: `/api/v1/organizations/${orgId}/reports/portfolio`, feature: 'advancedReporting' },
       ];
 
@@ -666,15 +665,31 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
           headers: { authorization: `Bearer ${adminToken}` },
           payload: test.method === 'POST' ? { /* minimal payload */ } : undefined,
         });
-        // Should not be blocked by feature gate (may fail for other reasons like validation, but not 403 FEATURE_RESTRICTED)
         if (res.statusCode === 403) {
           const error = res.json().error;
           expect(error.code).not.toBe('FEATURE_RESTRICTED');
         }
       }
+
+      // Trial allows support chat conversation, but blocks specialist agents
+      const supportConv = await app.inject({
+        method: 'POST',
+        url: `/api/v1/organizations/${orgId}/ai/conversations`,
+        headers: { authorization: `Bearer ${adminToken}` },
+        payload: { agent: 'support', title: 'Support help' },
+      });
+      expect(supportConv.statusCode).toBe(201);
+
+      const specialistConv = await app.inject({
+        method: 'POST',
+        url: `/api/v1/organizations/${orgId}/ai/conversations`,
+        headers: { authorization: `Bearer ${adminToken}` },
+        payload: { agent: 'cost-financial', title: 'Specialist blocked on trial' },
+      });
+      expect(specialistConv.statusCode).toBe(403);
     });
 
-    it('blocks Starter plan from accessing all 7 gated features', async () => {
+    it('blocks Starter plan from commercial/reporting features while allowing 5 specialist AI agents in chat', async () => {
       const { token: adminToken } = await createVerifiedUser();
       const { orgId } = await createOrgWithAdmin(app, adminToken);
 
@@ -694,14 +709,13 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
       });
       const projectId = projectRes.json().data.id;
 
-      // Test all gated features — should all be blocked with FEATURE_RESTRICTED
+      // Test restricted commercial/reporting features — should all be blocked with FEATURE_RESTRICTED
       const tests = [
         { method: 'POST', url: `/api/v1/organizations/${orgId}/projects/${projectId}/material-requests`, feature: 'procurementChain' },
         { method: 'POST', url: `/api/v1/organizations/${orgId}/subcontractors`, feature: 'subcontractorMgmt' },
         { method: 'POST', url: `/api/v1/organizations/${orgId}/projects/${projectId}/change-orders`, feature: 'changeOrders' },
         { method: 'POST', url: `/api/v1/organizations/${orgId}/projects/${projectId}/payment-applications`, feature: 'aiaPaymentApps' },
         { method: 'GET', url: `/api/v1/organizations/${orgId}/projects/${projectId}/commercial-summary`, feature: 'costControl' },
-        { method: 'POST', url: `/api/v1/organizations/${orgId}/ai/conversations`, feature: 'conversationalAi' },
         { method: 'GET', url: `/api/v1/organizations/${orgId}/reports/portfolio`, feature: 'advancedReporting' },
       ];
 
@@ -717,6 +731,15 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
         expect(error.code).toBe('FEATURE_RESTRICTED');
         expect(error.metadata.feature).toBe(test.feature);
       }
+
+      // Starter CAN create specialist AI chat conversations
+      const starterSpecialist = await app.inject({
+        method: 'POST',
+        url: `/api/v1/organizations/${orgId}/ai/conversations`,
+        headers: { authorization: `Bearer ${adminToken}` },
+        payload: { agent: 'cost-financial', title: 'Starter specialist' },
+      });
+      expect(starterSpecialist.statusCode).toBe(201);
     });
 
     it('allows Professional and Enterprise plans to access all gated features', async () => {

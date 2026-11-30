@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { requireProjectPermission } from '../core/project.middleware.js';
+import { requirePlanFeature } from '../../billing/feature-gate.middleware.js';
 import {
   handleApproveInvoice,
   handleApprovePayment,
@@ -62,7 +63,7 @@ export const invoicePaymentRoutes: FastifyPluginAsync = async (fastify) => {
         headers: idempotencyHeader,
         response: { 201: response },
       },
-      preHandler: [requireProjectPermission('project.invoice.create')],
+      preHandler: [requirePlanFeature('aiaPaymentApps'), requireProjectPermission('project.invoice.create')],
     },
     handleCreateInvoice,
   );
@@ -101,7 +102,7 @@ export const invoicePaymentRoutes: FastifyPluginAsync = async (fastify) => {
         params,
         response: { 200: response },
       },
-      preHandler: [requireProjectPermission('project.invoice.update')],
+      preHandler: [requirePlanFeature('aiaPaymentApps'), requireProjectPermission('project.invoice.update')],
     },
     handleUpdateInvoice,
   );
@@ -122,7 +123,7 @@ export const invoicePaymentRoutes: FastifyPluginAsync = async (fastify) => {
           body,
           response: { 200: response },
         },
-        preHandler: [requireProjectPermission(permission)],
+        preHandler: [requirePlanFeature('aiaPaymentApps'), requireProjectPermission(permission)],
       },
       handler,
     );
@@ -137,7 +138,7 @@ export const invoicePaymentRoutes: FastifyPluginAsync = async (fastify) => {
         headers: idempotencyHeader,
         response: { 201: response },
       },
-      preHandler: [requireProjectPermission('project.payment.create')],
+      preHandler: [requirePlanFeature('aiaPaymentApps'), requireProjectPermission('project.payment.create')],
     },
     handleCreatePayment,
   );

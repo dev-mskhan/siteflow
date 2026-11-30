@@ -9,6 +9,7 @@ import { useListProjectsQuery } from '../../features/project/projectApi';
 import { ProjectStatusBadge } from '../../components/project/ProjectStatusBadge';
 import { PermissionGate } from '../../components/guards/PermissionGate';
 import { CreateProjectModal } from './CreateProjectModal';
+import { useBillingStatus } from '../../hooks/useBillingStatus';
 import type { ProjectStatus } from '../../features/project/projectTypes';
 import { cn } from '../../lib/cn';
 
@@ -49,7 +50,12 @@ export const ProjectListPage: React.FC = () => {
     cursor,
   });
 
+  const { limits } = useBillingStatus();
   const projects = data?.projects ?? [];
+  const activeCount = projects.filter(
+    (p) => !['COMPLETED', 'CANCELLED', 'ARCHIVED'].includes(p.status),
+  ).length;
+  const projectLimit = limits?.activeProjects ?? null;
 
   return (
     <div className="p-6 sm:p-8">
@@ -57,9 +63,27 @@ export const ProjectListPage: React.FC = () => {
       <div className="flex items-start justify-between gap-4 mb-6">
         <div>
           <h1 className="text-xl font-medium tracking-[-0.03em]">Projects</h1>
-          <p className="mt-0.5 text-sm text-[var(--muted)]">
-            Showing {projects.length} project{projects.length !== 1 ? 's' : ''}
-          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-[var(--muted)]">
+            <span>
+              Showing {projects.length} project{projects.length !== 1 ? 's' : ''}
+            </span>
+            {projectLimit !== null && (
+              <span className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em]">
+                <span>·</span>
+                <span>
+                  {activeCount} / {projectLimit} active cap
+                </span>
+                {activeCount >= projectLimit && (
+                  <Link
+                    to={`/org/${orgId}/settings/billing`}
+                    className="text-[#991b1b] hover:underline"
+                  >
+                    Upgrade →
+                  </Link>
+                )}
+              </span>
+            )}
+          </div>
         </div>
         <PermissionGate require="project:create">
           <button

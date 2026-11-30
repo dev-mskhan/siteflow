@@ -3,6 +3,9 @@ import { useParams } from 'react-router-dom';
 import { Activity, Loader2, CheckCircle2, XCircle, Clock, AlertCircle } from 'lucide-react';
 import { useListRunsQuery, useCancelRunMutation } from '../../../features/ai/aiApi';
 import type { AIRun } from '../../../features/ai/aiApi';
+import { PlanGate } from '../../../components/guards/PlanGate';
+import { useToast } from '../../../components/ui/Toast';
+import { toastErrorMessage } from '../../../lib/authErrors';
 
 const STATUS_CONFIG: Record<string, { icon: React.ElementType; color: string; label: string }> = {
   QUEUED: { icon: Clock, color: 'text-[var(--muted)]', label: 'Queued' },
@@ -25,6 +28,7 @@ function formatTime(iso: string): string {
 export const AIRunsPage: React.FC = () => {
   const { orgId } = useParams<{ orgId: string }>();
   const [statusFilter, setStatusFilter] = useState<string>('');
+  const { error: toastErr, success: toastOk } = useToast();
 
   const { data: runs, isLoading, refetch } = useListRunsQuery(
     { orgId: orgId!, status: statusFilter || undefined, limit: 50 },
@@ -33,11 +37,17 @@ export const AIRunsPage: React.FC = () => {
   const [cancelRun] = useCancelRunMutation();
 
   const handleCancel = async (runId: string) => {
-    await cancelRun({ orgId: orgId!, runId });
-    refetch();
+    try {
+      await cancelRun({ orgId: orgId!, runId }).unwrap();
+      toastOk('Run cancelled', 'The AI run has been cancelled.');
+      refetch();
+    } catch (err) {
+      toastErr('Cancel failed', toastErrorMessage(err as never));
+    }
   };
 
   return (
+    <PlanGate require="ai.specialistAgents">
     <div className="p-6 sm:p-8">
       {/* Header */}
       <div className="flex items-start justify-between border-b border-[var(--hairline-2)] pb-6">
@@ -165,5 +175,6 @@ export const AIRunsPage: React.FC = () => {
         </table>
       </div>
     </div>
+    </PlanGate>
   );
 };

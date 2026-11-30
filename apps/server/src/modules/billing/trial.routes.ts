@@ -4,6 +4,7 @@ import { authenticate } from '../auth/auth.middleware.js';
 import { organizationContext, requirePermission } from '../rbac/permission.middleware.js';
 import { trialService } from './trial.service.js';
 import { catalogService } from './catalog.service.js';
+import { entitlementService } from './entitlement.service.js';
 import { createSuccessResponse } from '../../shared/response.js';
 import { NotFoundError } from '../auth/auth.errors.js';
 
@@ -106,9 +107,10 @@ export const trialRoutes: FastifyPluginAsync = async (app) => {
     ) => {
       const { organizationId } = req.params;
 
-      const [trial, subscription] = await Promise.all([
+      const [trial, subscription, effective] = await Promise.all([
         trialService.getTrial(organizationId),
         catalogService.getCurrentSubscription(organizationId),
+        entitlementService.resolveEffectiveLimits(organizationId),
       ]);
 
       // Derive a simple unified status string for the frontend
@@ -131,6 +133,7 @@ export const trialRoutes: FastifyPluginAsync = async (app) => {
 
       return reply.status(200).send(createSuccessResponse({
         billingState,
+        planId: effective.planId,
         trial: trial ?? null,
         subscription: subscription ? {
           id: subscription.subscription.id,
@@ -141,7 +144,7 @@ export const trialRoutes: FastifyPluginAsync = async (app) => {
           currentPeriodEnd: subscription.subscription.currentPeriodEnd?.toISOString() ?? null,
           cancelAtPeriodEnd: subscription.subscription.cancelAtPeriodEnd,
         } : null,
-        limits: subscription?.limits ?? null,
+        limits: effective.limits ?? subscription?.limits ?? null,
       }));
     },
   );

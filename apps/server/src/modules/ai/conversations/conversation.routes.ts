@@ -2,7 +2,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { authenticate } from '../../auth/auth.middleware.js';
 import { organizationContext, requirePermission } from '../../rbac/permission.middleware.js';
-import { requirePlanFeature } from '../../billing/feature-gate.middleware.js';
+import { requireAiCapability } from '../../billing/feature-gate.middleware.js';
 import {
   handleCreateConversation,
   handleListConversations,
@@ -24,13 +24,13 @@ export const conversationRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.addHook('preHandler', authenticate);
   fastify.addHook('preHandler', organizationContext);
 
-  // Conversations
+  // Conversations (supportChat is the minimum AI tier gate; agent-specific checks happen in ConversationService)
   fastify.post(
     '/:organizationId/ai/conversations',
     {
       schema: createConversationSchemaDoc,
       preHandler: [
-        requirePlanFeature('conversationalAi'),
+        requireAiCapability('supportChat'),
         requirePermission('ai.runs.create'),
       ],
     },
@@ -70,7 +70,7 @@ export const conversationRoutes: FastifyPluginAsync = async (fastify) => {
     {
       schema: sendMessageSchemaDoc,
       preHandler: [
-        requirePlanFeature('conversationalAi'),
+        requireAiCapability('supportChat'),
         requirePermission('ai.runs.create'),
       ],
     },

@@ -23,6 +23,7 @@ export type {
 // the job payload and agent-run rows always reference a known agent.
 
 export type AgentName =
+  | 'support'        // Dashboard support & help chat (all plans, including Free Trial)
   | 'cost-financial'
   | 'procurement'
   | 'compliance'
@@ -34,11 +35,20 @@ export type AgentName =
   | 'echo-loop'
   | 'echo-slow';
 
+/** Specialist project-data agents available on paid plans (Starter, Professional, Enterprise). */
+export const SPECIALIST_AGENTS: ReadonlySet<AgentName> = new Set<AgentName>([
+  'cost-financial',
+  'procurement',
+  'compliance',
+  'estimating-boq',
+  'reports',
+]);
+
 // ── Model tiers ───────────────────────────────────────────────────────────────
 // Code always refers to tiers; model-factory.ts resolves tier → concrete model.
 // This insulates all agent code from provider/model changes.
 
-export type ModelTier = 'cheap' | 'strong';
+export type ModelTier = 'cheap' | 'balanced' | 'strong';
 
 // ── Per-run hard limits ────────────────────────────────────────────────────────
 // Enforced by runner.ts. Exceeding any limit → run transitions to FAILED.

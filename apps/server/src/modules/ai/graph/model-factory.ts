@@ -173,14 +173,21 @@ export interface ModelFactoryOptions {
 /**
  * Returns a BaseChatModel instance for the given tier.
  *
- * "cheap"  → AI_MODEL_CHEAP  (default: gpt-4o-mini or gemini-2.5-flash)
- * "strong" → AI_MODEL_STRONG (default: gpt-4o or gemini-2.5-pro)
+ * "cheap"    → AI_MODEL_CHEAP    (default: gpt-4o-mini or gemini-2.5-flash)
+ * "balanced" → AI_MODEL_BALANCED (falls back to AI_MODEL_STRONG)
+ * "strong"   → AI_MODEL_STRONG   (default: gpt-4o or gemini-2.5-pro)
  *
  * Supports providers:
  *   - 'openai' (default): ChatOpenAI
  *   - 'google': ChatGoogleGenerativeAI
  *   - 'fake': FakeListChatModel (deterministic test model, zero network, zero cost)
  */
+export function resolveModelName(tier: ModelTier): string {
+  if (tier === 'strong') return serverEnv.AI_MODEL_STRONG;
+  if (tier === 'balanced') return serverEnv.AI_MODEL_BALANCED ?? serverEnv.AI_MODEL_STRONG;
+  return serverEnv.AI_MODEL_CHEAP;
+}
+
 let modelOverride: ((tier: ModelTier, opts: ModelFactoryOptions) => BaseChatModel) | null = null;
 
 /**
@@ -201,7 +208,7 @@ export function createModel(
   }
 
   const provider = serverEnv.AI_PROVIDER;
-  const modelName = tier === 'strong' ? serverEnv.AI_MODEL_STRONG : serverEnv.AI_MODEL_CHEAP;
+  const modelName = resolveModelName(tier);
 
   logger.debug({ provider, tier, modelName }, 'Creating LLM instance');
 

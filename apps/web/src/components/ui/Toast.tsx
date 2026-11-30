@@ -212,6 +212,9 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     (toast: Omit<ToastMessage, 'id'>) => {
       const looksLikeValidation =
         toast.type === 'error' &&
+        !/\b(plan|trial|upgrade|limit|subscription|permission|forbidden)\b/i.test(
+          `${toast.title} ${toast.message ?? ''}`,
+        ) &&
         /\b(required|missing|invalid|validation|must be|select a|too_small|too_big|invalid_type|invalid_value|valid json)\b/i.test(
           `${toast.title} ${toast.message ?? ''}`,
         );
@@ -278,7 +281,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       )}
       <div
         aria-live="polite"
-        className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"
+        className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none"
       >
         <AnimatePresence>
           {toasts.map((toast) => {

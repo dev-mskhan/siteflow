@@ -46,6 +46,7 @@ import { buildComplianceGraph } from '../agents/compliance/graph.js';
 import { buildEstimatingBoqGraph } from '../agents/estimating-boq/graph.js';
 import { buildCoordinatorGraph } from '../agents/coordinator/graph.js';
 import { buildReportsGraph } from '../agents/reports/graph.js';
+import { buildSupportGraph } from '../agents/support/graph.js';
 
 interface CompiledGraphLike {
   stream(input: unknown, config: unknown): Promise<AsyncIterable<unknown>>;
@@ -59,6 +60,7 @@ type GraphBuilder = (ctx: RunContext, acc: UsageAccumulator) => {
 // LangGraph's StateGraph types don't structurally match CompiledGraphLike, so the
 // builders are cast at the registry boundary; runtime shape is identical.
 const GRAPH_REGISTRY: Record<AgentName, GraphBuilder> = {
+  'support':         (ctx, acc) => buildSupportGraph(ctx, acc) as unknown as ReturnType<GraphBuilder>,
   'echo':            (ctx, acc) => buildEchoGraph(ctx, acc) as unknown as ReturnType<GraphBuilder>,
   'cost-financial':  (ctx, acc) => buildCostFinancialGraph(ctx, acc) as unknown as ReturnType<GraphBuilder>,
   'procurement':     (ctx, acc) => buildProcurementGraph(ctx, acc) as unknown as ReturnType<GraphBuilder>,

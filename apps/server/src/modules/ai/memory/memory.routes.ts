@@ -2,7 +2,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { authenticate } from '../../auth/auth.middleware.js';
 import { organizationContext, requirePermission } from '../../rbac/permission.middleware.js';
-import { requirePlanFeature } from '../../billing/feature-gate.middleware.js';
+import { requireAiCapability } from '../../billing/feature-gate.middleware.js';
 import {
   handleListMemory,
   handleGetMemory,
@@ -44,7 +44,7 @@ export const memoryRoutes: FastifyPluginAsync = async (fastify) => {
     {
       schema: setMemorySchemaDoc,
       preHandler: [
-        requirePlanFeature('conversationalAi'),
+        requireAiCapability('memoryAndLearning'),
         requirePermission('ai.memory.manage'),
       ],
     },

@@ -163,7 +163,7 @@ export function buildCoordinatorGraph(ctx: RunContext, acc: UsageAccumulator) {
   if (!manifest) throw new Error(`Agent "${ctx.agent}" is not registered`);
 
   // Use cheap model for coordinator (gpt-4o-mini)
-  const model = createModel('cheap', { accumulator: acc });
+  const model = createModel(ctx.modelTier ?? manifest.tier, { accumulator: acc });
   if (!model.bindTools) {
     throw new Error(`The model for "${ctx.agent}" does not support tool binding`);
   }

@@ -17,6 +17,7 @@ import {
   useSendMessageMutation,
 } from '../../features/ai/aiApi';
 import { useToast } from '../ui/Toast';
+import { toastErrorMessage } from '../../lib/authErrors';
 
 interface AIChatSlideOverProps {
   open: boolean;
@@ -118,8 +119,8 @@ export const AIChatSlideOver: React.FC<AIChatSlideOverProps> = ({
         }).unwrap();
         convId = conv.id;
         setConversationId(convId);
-      } catch {
-        toastError?.('Failed to start conversation');
+      } catch (err) {
+        toastError('Cannot start conversation', toastErrorMessage(err as never));
         return;
       }
     }
@@ -130,8 +131,8 @@ export const AIChatSlideOver: React.FC<AIChatSlideOverProps> = ({
 
     try {
       await sendMessage({ orgId, conversationId: convId!, content }).unwrap();
-    } catch {
-      toastError?.('Failed to send message');
+    } catch (err) {
+      toastError('Message failed', toastErrorMessage(err as never));
       setSending(false);
     }
   };

@@ -14,8 +14,9 @@ import { ConversationService } from '../conversations/conversation.service.js';
 import { AI_QUEUES, type AgentRunJobPayload } from '../ai.jobs.js';
 import { AgentRunRepository } from '../runs/agent-run.repository.js';
 import { buildRunContext } from '../core/run-context.js';
-import { DEFAULT_RUN_LIMITS } from '../core/types.js';
-import { getAgent } from '../core/agent-registry.js';
+import { DEFAULT_RUN_LIMITS, type ModelTier, type RunLimits } from '../core/types.js';
+import { getAgent, resolveEffectiveModelTier } from '../core/agent-registry.js';
+import { resolveModelName } from '../graph/model-factory.js';
 import { serverEnv } from '../../../config/env.js';
 import {
   MaxStepsExceededError,
@@ -36,6 +37,38 @@ import { AiUsageRepository } from '../usage/ai-usage.repository.js';
 import { EntitlementService } from '../../billing/entitlement.service.js';
 
 const logger = createLogger({ name: 'agent-run-worker' });
+const workerEntitlementService = new EntitlementService();
+
+async function resolvePlanScopedRunConfig(
+  organizationId: string,
+  agentName: string,
+): Promise<{ limits: RunLimits; modelTier: ModelTier }> {
+  const manifest = getAgent(agentName);
+  const effective = await workerEntitlementService.resolveEffectiveLimits(organizationId);
+  const planRunLimits = effective.limits?.ai.runLimits;
+  const planMaxTier = effective.limits?.ai.maxModelTier ?? 'cheap';
+
+  const baseLimits: RunLimits = planRunLimits
+    ? {
+        maxSteps: planRunLimits.maxSteps,
+        maxToolCalls: planRunLimits.maxToolCalls,
+        maxTokens: planRunLimits.maxTokensPerRun,
+        timeoutMs: planRunLimits.timeoutMs,
+      }
+    : DEFAULT_RUN_LIMITS;
+
+  // Apply per-agent overrides conservatively (never exceed plan cap)
+  const overrides = manifest?.limitOverrides;
+  const limits: RunLimits = {
+    maxSteps: overrides?.maxSteps !== undefined ? Math.min(baseLimits.maxSteps, overrides.maxSteps) : baseLimits.maxSteps,
+    maxToolCalls: overrides?.maxToolCalls !== undefined ? Math.min(baseLimits.maxToolCalls, overrides.maxToolCalls) : baseLimits.maxToolCalls,
+    maxTokens: overrides?.maxTokens !== undefined ? Math.min(baseLimits.maxTokens, overrides.maxTokens) : baseLimits.maxTokens,
+    timeoutMs: overrides?.timeoutMs !== undefined ? Math.min(baseLimits.timeoutMs, overrides.timeoutMs) : baseLimits.timeoutMs,
+  };
+
+  const modelTier = resolveEffectiveModelTier(manifest?.tier ?? 'cheap', planMaxTier);
+  return { limits, modelTier };
+}
 
 export async function registerAgentRunWorkers(boss: PgBoss): Promise<void> {
   const repo = new AgentRunRepository();
@@ -83,9 +116,8 @@ export async function registerAgentRunWorkers(boss: PgBoss): Promise<void> {
           return;
         }
 
-        const manifest = getAgent(run.agent);
-        const limits = { ...DEFAULT_RUN_LIMITS, ...manifest?.limitOverrides };
-        const ctx = buildRunContext(run, limits);
+        const { limits, modelTier } = await resolvePlanScopedRunConfig(run.organizationId, run.agent);
+        const ctx = buildRunContext(run, limits, modelTier);
         await repo.setRunning(runId);
         emitRunStarted(run);
         logger.info({ runId }, 'Resuming run after approval');
@@ -144,18 +176,17 @@ export async function registerAgentRunWorkers(boss: PgBoss): Promise<void> {
         return;
       }
 
-      // ── 3. Build frozen RunContext from the DB row ────────────────────────
+      // ── 3. Build frozen RunContext from the DB row + org plan entitlements ─
       // IDs come from the DB row, never from the job payload.
-      const manifest = getAgent(run.agent);
-      const limits = { ...DEFAULT_RUN_LIMITS, ...manifest?.limitOverrides };
-      const ctx = buildRunContext(run, limits);
+      const { limits, modelTier } = await resolvePlanScopedRunConfig(run.organizationId, run.agent);
+      const ctx = buildRunContext(run, limits, modelTier);
 
       // ── 4. Atomic QUEUED → RUNNING transition (idempotency guard) ─────────
       // Use a conditional UPDATE so that if two workers race (PgBoss retry after crash),
       // only the first one proceeds. The second finds the row no longer QUEUED and skips.
       const claimed = await repo.setRunningIfQueued(runId, {
         provider: serverEnv.AI_PROVIDER,
-        model: serverEnv.AI_MODEL_CHEAP,
+        model: resolveModelName(modelTier),
         channel: run.channel ?? 'api',
       });
       if (!claimed) {

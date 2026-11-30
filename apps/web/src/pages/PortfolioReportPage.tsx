@@ -6,6 +6,7 @@ import React from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { RefreshCw, BarChart3 } from 'lucide-react';
 import { useGetPortfolioReportQuery } from '../features/reporting/reportApi';
+import { PlanGate } from '../components/guards/PlanGate';
 import type { HealthColor } from '../types/reportTypes';
 
 const HealthDot: React.FC<{ color: HealthColor }> = ({ color }) => {
@@ -19,6 +20,7 @@ export const PortfolioReportPage: React.FC = () => {
   const { data, isLoading, refetch, isFetching } = useGetPortfolioReportQuery({ orgId: orgId! });
 
   return (
+    <PlanGate require="advancedReporting">
     <div className="p-6 sm:p-8">
       <div className="flex items-center justify-between mb-6">
         <div>
@@ -61,5 +63,6 @@ export const PortfolioReportPage: React.FC = () => {
         ))}
       </div>
     </div>
+    </PlanGate>
   );
 };

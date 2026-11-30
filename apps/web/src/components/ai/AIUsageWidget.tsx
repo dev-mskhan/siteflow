@@ -1,7 +1,9 @@
 import { AlertCircle, TrendingUp, Zap } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { Link, useParams } from 'react-router-dom';
 import { useGetCurrentAIUsageQuery } from '@/features/ai/aiUsageApi';
 import { useOrgContext } from '@/features/org/useOrgContext';
+import { useBillingStatus } from '@/hooks/useBillingStatus';
+import { PLAN_DISPLAY_NAMES } from '@/lib/planFeatures';
 
 interface AIUsageWidgetProps {
   className?: string;
@@ -9,19 +11,26 @@ interface AIUsageWidgetProps {
 
 export function AIUsageWidget({ className = '' }: AIUsageWidgetProps) {
   const { org } = useOrgContext();
+  const { orgId: paramOrgId } = useParams<{ orgId: string }>();
+  const orgId = org?.id ?? paramOrgId ?? '';
+  const { planId } = useBillingStatus();
+
   const {
     data: usage,
     isLoading,
     error,
-  } = useGetCurrentAIUsageQuery(org?.id ?? '', { skip: !org?.id, pollingInterval: 30000 });
+  } = useGetCurrentAIUsageQuery(
+    { organizationId: orgId },
+    { skip: !orgId, pollingInterval: 30000 },
+  );
 
   if (isLoading) {
     return (
-      <div className={`rounded-lg border border-gray-200 bg-white p-6 ${className}`}>
+      <div className={`border border-[var(--hairline-2)] bg-[var(--paper)] p-6 ${className}`}>
         <div className="animate-pulse space-y-4">
-          <div className="h-4 w-32 rounded bg-gray-200" />
-          <div className="h-2 w-full rounded bg-gray-200" />
-          <div className="h-4 w-24 rounded bg-gray-200" />
+          <div className="h-4 w-32 bg-[var(--surface-2)]" />
+          <div className="h-2 w-full bg-[var(--surface-2)]" />
+          <div className="h-4 w-24 bg-[var(--surface-2)]" />
         </div>
       </div>
     );
@@ -29,116 +38,102 @@ export function AIUsageWidget({ className = '' }: AIUsageWidgetProps) {
 
   if (error || !usage) {
     return (
-      <div className={`rounded-lg border border-red-200 bg-red-50 p-6 ${className}`}>
-        <div className="flex items-center gap-2 text-red-800">
-          <AlertCircle className="h-5 w-5" />
-          <span className="text-sm font-medium">Failed to load AI usage</span>
+      <div className={`border border-[#fecaca] bg-[#fef2f2] p-6 ${className}`}>
+        <div className="flex items-center gap-2 text-[#991b1b]">
+          <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+          <span className="text-sm font-medium">
+            AI usage unavailable — check your active plan or trial status.
+          </span>
         </div>
       </div>
     );
   }
 
-  const percentUsed = (usage.tokensUsed / usage.tokenLimit) * 100;
+  const percentUsed = usage.limit > 0 ? (usage.used / usage.limit) * 100 : 0;
   const isNearLimit = percentUsed >= 80;
   const isAtLimit = percentUsed >= 100;
 
   const getProgressColor = () => {
-    if (isAtLimit) return 'bg-red-500';
-    if (isNearLimit) return 'bg-amber-500';
-    return 'bg-blue-500';
-  };
-
-  const getStatusColor = () => {
-    if (isAtLimit) return 'text-red-700 bg-red-100';
-    if (isNearLimit) return 'text-amber-700 bg-amber-100';
-    return 'text-blue-700 bg-blue-100';
+    if (isAtLimit) return 'bg-[#991b1b]';
+    if (isNearLimit) return 'bg-[#92400e]';
+    return 'bg-[var(--ink)]';
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className={`rounded-lg border border-gray-200 bg-white p-6 shadow-sm ${className}`}
-    >
+    <div className={`border border-[var(--hairline-2)] bg-[var(--paper)] p-6 ${className}`}>
       {/* Header */}
-      <div className="mb-4 flex items-start justify-between">
+      <div className="mb-4 flex items-start justify-between gap-4">
         <div>
-          <h3 className="text-sm font-medium text-gray-500">AI Usage This Month</h3>
-          <p className="mt-1 text-2xl font-semibold text-gray-900">
-            {usage.tokensUsed.toLocaleString()}
-            <span className="ml-1 text-base font-normal text-gray-500">
-              / {usage.tokenLimit.toLocaleString()} tokens
+          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">
+            AI Token Consumption (This Month)
+          </p>
+          <p className="mt-2 text-2xl font-medium tracking-[-0.03em] text-[var(--ink)] font-tabular">
+            {usage.used.toLocaleString()}
+            <span className="ml-1.5 text-sm font-normal text-[var(--muted)]">
+              / {usage.limit.toLocaleString()} tokens
             </span>
           </p>
         </div>
-        <div className={`rounded-lg p-2 ${getStatusColor()}`}>
-          <Zap className="h-5 w-5" />
+        <div className="flex h-9 w-9 items-center justify-center border border-[var(--hairline-2)] bg-[var(--surface-2)]">
+          <Zap className="h-4 w-4 text-[var(--ink)]" strokeWidth={1.75} />
         </div>
       </div>
 
       {/* Progress Bar */}
       <div className="mb-4">
-        <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200">
-          <motion.div
-            initial={{ width: 0 }}
-            animate={{ width: `${Math.min(percentUsed, 100)}%` }}
-            transition={{ duration: 0.5, ease: 'easeOut' }}
-            className={`h-full ${getProgressColor()}`}
+        <div className="h-1.5 w-full overflow-hidden bg-[var(--surface-2)]">
+          <div
+            className={`h-full transition-all duration-300 ${getProgressColor()}`}
+            style={{ width: `${Math.min(percentUsed, 100)}%` }}
           />
         </div>
-        <div className="mt-2 flex items-center justify-between text-xs text-gray-600">
+        <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-[var(--muted)]">
           <span>{percentUsed.toFixed(1)}% used</span>
-          <span>{(usage.tokenLimit - usage.tokensUsed).toLocaleString()} remaining</span>
+          <span>{usage.remaining.toLocaleString()} remaining</span>
         </div>
       </div>
 
       {/* Status Messages */}
       {isAtLimit && (
-        <motion.div
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: 'auto' }}
-          className="mb-4 rounded-md border border-red-200 bg-red-50 p-3"
-        >
+        <div className="mb-4 border border-[#fecaca] bg-[#fef2f2] p-3">
           <div className="flex items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-600" />
-            <div className="text-sm text-red-800">
-              <p className="font-medium">Usage limit reached</p>
-              <p className="mt-1 text-xs">
-                AI features are paused. Upgrade your plan to continue using AI agents.
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#991b1b]" strokeWidth={1.75} />
+            <div className="text-xs text-[#991b1b]">
+              <p className="font-medium">Monthly token limit reached</p>
+              <p className="mt-0.5">
+                AI requests are paused until reset or plan upgrade.{' '}
+                <Link to={`/org/${orgId}/settings/billing`} className="underline font-medium">
+                  Upgrade plan →
+                </Link>
               </p>
             </div>
           </div>
-        </motion.div>
+        </div>
       )}
 
       {isNearLimit && !isAtLimit && (
-        <motion.div
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: 'auto' }}
-          className="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3"
-        >
+        <div className="mb-4 border border-[#fde68a] bg-[#fffbeb] p-3">
           <div className="flex items-start gap-2">
-            <TrendingUp className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600" />
-            <div className="text-sm text-amber-800">
-              <p className="font-medium">Approaching usage limit</p>
-              <p className="mt-1 text-xs">Consider upgrading to avoid interruption.</p>
+            <TrendingUp className="mt-0.5 h-4 w-4 shrink-0 text-[#92400e]" strokeWidth={1.75} />
+            <div className="text-xs text-[#92400e]">
+              <p className="font-medium">Approaching monthly token limit</p>
+              <p className="mt-0.5">Consider upgrading to avoid interruption.</p>
             </div>
           </div>
-        </motion.div>
+        </div>
       )}
 
       {/* Plan Info */}
-      <div className="flex items-center justify-between border-t border-gray-100 pt-4 text-xs text-gray-600">
-        <span>Plan: {usage.planName}</span>
+      <div className="flex items-center justify-between border-t border-[var(--hairline-2)] pt-3 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--muted)]">
+        <span>Plan: {PLAN_DISPLAY_NAMES[planId]}</span>
         <span>
           Resets{' '}
-          {new Date(usage.periodEnd).toLocaleDateString('en-US', {
+          {new Date(usage.resetDate).toLocaleDateString('en-US', {
             month: 'short',
             day: 'numeric',
           })}
         </span>
       </div>
-    </motion.div>
+    </div>
   );
 }

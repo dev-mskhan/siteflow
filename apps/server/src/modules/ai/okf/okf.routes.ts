@@ -2,6 +2,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { authenticate } from '../../auth/auth.middleware.js';
 import { organizationContext, requirePermission } from '../../rbac/permission.middleware.js';
+import { requireAiCapability } from '../../billing/feature-gate.middleware.js';
 import {
   handleListPages,
   handleGetPage,
@@ -43,7 +44,7 @@ export const okfRoutes: FastifyPluginAsync = async (fastify) => {
     '/:organizationId/okf/pages/:pageId/approve',
     {
       schema: approvePageSchemaDoc,
-      preHandler: [requirePermission('okf:approve')],
+      preHandler: [requireAiCapability('memoryAndLearning'), requirePermission('okf:approve')],
     },
     handleApprovePage,
   );
@@ -52,7 +53,7 @@ export const okfRoutes: FastifyPluginAsync = async (fastify) => {
     '/:organizationId/okf/pages/:pageId/reject',
     {
       schema: rejectPageSchemaDoc,
-      preHandler: [requirePermission('okf:approve')],
+      preHandler: [requireAiCapability('memoryAndLearning'), requirePermission('okf:approve')],
     },
     handleRejectPage,
   );
@@ -61,7 +62,7 @@ export const okfRoutes: FastifyPluginAsync = async (fastify) => {
     '/:organizationId/okf/pages/:pageId',
     {
       schema: deletePageSchemaDoc,
-      preHandler: [requirePermission('okf:approve')],
+      preHandler: [requireAiCapability('memoryAndLearning'), requirePermission('okf:approve')],
     },
     handleDeletePage,
   );

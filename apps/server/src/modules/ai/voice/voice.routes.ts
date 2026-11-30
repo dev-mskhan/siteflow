@@ -4,7 +4,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { authenticate } from '../../auth/auth.middleware.js';
 import { organizationContext, requirePermission } from '../../rbac/permission.middleware.js';
-import { requirePlanFeature } from '../../billing/feature-gate.middleware.js';
+import { requireAiCapability } from '../../billing/feature-gate.middleware.js';
 import { handleVoiceMessage } from './voice.handler.js';
 import { voiceMessageSchemaDoc } from '../docs/ai.api.schemas.js';
 
@@ -25,7 +25,7 @@ export const voiceRoutes: FastifyPluginAsync = async (fastify) => {
     {
       schema: voiceMessageSchemaDoc,
       preHandler: [
-        requirePlanFeature('conversationalAi'),
+        requireAiCapability('voiceInput'),
         requirePermission('ai.runs.create'),
       ],
     },

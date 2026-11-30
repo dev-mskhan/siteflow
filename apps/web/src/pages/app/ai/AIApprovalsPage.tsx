@@ -3,10 +3,12 @@ import { useParams } from 'react-router-dom';
 import { CheckCircle2, XCircle, Clock, AlertCircle, Loader2 } from 'lucide-react';
 import {
   useListRunsQuery,
-  useGetApprovalQuery,
   useApproveActionMutation,
   useRejectActionMutation,
 } from '../../../features/ai/aiApi';
+import { PlanGate } from '../../../components/guards/PlanGate';
+import { useToast } from '../../../components/ui/Toast';
+import { toastErrorMessage } from '../../../lib/authErrors';
 
 function formatTime(iso: string): string {
   return new Date(iso).toLocaleString('en-US', {
@@ -27,9 +29,9 @@ function timeUntil(iso: string): string {
 
 export const AIApprovalsPage: React.FC = () => {
   const { orgId } = useParams<{ orgId: string }>();
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [rejectNote, setRejectNote] = useState('');
   const [action, setAction] = useState<'idle' | 'approving' | 'rejecting'>('idle');
+  const { error: toastErr, success: toastOk } = useToast();
 
   // Get runs that are awaiting approval
   const { data: awaitingRuns, isLoading, refetch } = useListRunsQuery(
@@ -53,12 +55,11 @@ export const AIApprovalsPage: React.FC = () => {
   const handleApprove = async (runId: string) => {
     setAction('approving');
     try {
-      // Find the approval ID for this run - in a real system we'd need to query this
-      // For now we use the run ID as a proxy (the backend will resolve it)
       await approveAction({ orgId: orgId!, approvalId: runId }).unwrap();
+      toastOk('Action approved', 'The AI agent will resume execution.');
       refetch();
-    } catch {
-      // Error is shown via RTK Query error state
+    } catch (err) {
+      toastErr('Approval failed', toastErrorMessage(err as never));
     }
     setAction('idle');
   };
@@ -68,15 +69,17 @@ export const AIApprovalsPage: React.FC = () => {
     setAction('rejecting');
     try {
       await rejectAction({ orgId: orgId!, approvalId: runId, note: rejectNote }).unwrap();
+      toastOk('Action rejected', 'The AI agent action was declined.');
       setRejectNote('');
       refetch();
-    } catch {
-      // Error shown via RTK Query
+    } catch (err) {
+      toastErr('Rejection failed', toastErrorMessage(err as never));
     }
     setAction('idle');
   };
 
   return (
+    <PlanGate require="ai.bindingApprovals">
     <div className="p-6 sm:p-8">
       {/* Header */}
       <div className="border-b border-[var(--hairline-2)] pb-6">
@@ -246,5 +249,6 @@ export const AIApprovalsPage: React.FC = () => {
         </div>
       )}
     </div>
+    </PlanGate>
   );
 };

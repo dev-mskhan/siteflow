@@ -2,6 +2,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { authenticate } from '../../auth/auth.middleware.js';
 import { organizationContext, requirePermission } from '../../rbac/permission.middleware.js';
+import { requirePlanFeature } from '../../billing/feature-gate.middleware.js';
 import { handleExtractInvoice } from './invoice-ocr.handler.js';
 import { extractInvoiceSchemaDoc } from './invoice-ocr.schemas.js';
 
@@ -13,7 +14,7 @@ export const invoiceOcrRoutes: FastifyPluginAsync = async (fastify) => {
     '/:organizationId/projects/:projectId/invoices/extract',
     {
       schema: extractInvoiceSchemaDoc,
-      preHandler: [requirePermission('project.invoice.create')],
+      preHandler: [requirePlanFeature('documentAi'), requirePermission('project.invoice.create')],
     },
     handleExtractInvoice
   );

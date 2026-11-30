@@ -2,7 +2,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { authenticate } from '../../auth/auth.middleware.js';
 import { organizationContext, requirePermission } from '../../rbac/permission.middleware.js';
-import { requirePlanFeature } from '../../billing/feature-gate.middleware.js';
+import { requireAiCapability } from '../../billing/feature-gate.middleware.js';
 import {
   handleStartRun,
   handleGetRun,
@@ -36,7 +36,7 @@ export const agentRunRoutes: FastifyPluginAsync = async (fastify) => {
     {
       schema: startRunSchemaDoc,
       preHandler: [
-        requirePlanFeature('conversationalAi'),
+        requireAiCapability('apiRuns'),
         requirePermission('ai.runs.create'),
       ],
     },

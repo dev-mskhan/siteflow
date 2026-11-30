@@ -10,11 +10,12 @@
  *   Cancel invitation → invitation:cancel
  */
 import React, { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { UserPlus, Trash2, ChevronDown, MailX } from 'lucide-react';
 import { PermissionGate } from '../../components/guards/PermissionGate';
 import { useOrgContext } from '../../features/org/useOrgContext';
 import { usePermission } from '../../features/org/usePermission';
+import { useBillingStatus } from '../../hooks/useBillingStatus';
 import {
   useListMembersQuery,
   useUpdateMemberMutation,
@@ -231,16 +232,38 @@ export const MembersPage: React.FC = () => {
     }
   };
 
+  const { limits } = useBillingStatus();
+  const activeCount = members.filter((m) => m.status === 'ACTIVE').length;
+  const memberLimit = limits?.teamMembers ?? null;
+
   return (
     <div className="p-6 sm:p-8">
       {/* Header */}
       <div className="flex items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-xl font-medium tracking-[-0.03em]">Members</h1>
-          <p className="mt-0.5 text-sm text-[var(--muted)]">
-            {members.length} active member{members.length !== 1 ? 's' : ''}
-            {pendingInvites.length > 0 && ` · ${pendingInvites.length} pending`}
-          </p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
+            <span>
+              {members.length} active member{members.length !== 1 ? 's' : ''}
+              {pendingInvites.length > 0 && ` · ${pendingInvites.length} pending`}
+            </span>
+            {memberLimit !== null && (
+              <span className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em]">
+                <span>·</span>
+                <span>
+                  {activeCount} / {memberLimit} seats
+                </span>
+                {activeCount >= memberLimit && (
+                  <Link
+                    to={`/org/${orgId}/settings/billing`}
+                    className="text-[#991b1b] hover:underline"
+                  >
+                    Upgrade →
+                  </Link>
+                )}
+              </span>
+            )}
+          </div>
         </div>
         <PermissionGate require="member:invite">
           <button

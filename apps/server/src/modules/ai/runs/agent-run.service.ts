@@ -8,6 +8,9 @@ import { AgentRunNotFoundError, ProjectAccessDeniedError } from '../core/errors.
 import type { AgentName, AgentRunStatus, AgentRunTrigger } from '../core/types.js';
 import type { AgentRun } from '@siteflow/database/schema';
 import { projectMemberRepository } from '../../project/members/project-member.repository.js';
+import { entitlementService } from '../../billing/entitlement.service.js';
+import { AiUsageService } from '../usage/ai-usage.service.js';
+import { AiUsageRepository } from '../usage/ai-usage.repository.js';
 
 const logger = createLogger({ name: 'agent-run-service' });
 const tracer = trace.getTracer('agent-run-service');
@@ -47,6 +50,19 @@ export class AgentRunService {
     return withSpan(tracer, 'ai.startRun', async (span) => {
       span.setAttribute('ai.agent', input.agent);
       span.setAttribute('organization.id', input.organizationId);
+
+      // ── Plan entitlement + concurrency + monthly token pre-flight ─────────
+      await entitlementService.assertCanStartAiRun(input.organizationId, {
+        agent: input.agent,
+        channel: input.channel ?? 'api',
+        trigger: input.trigger ?? 'USER',
+        checkConcurrency: true,
+      });
+
+      if ((input.trigger ?? 'USER') === 'USER') {
+        const usageService = new AiUsageService(new AiUsageRepository(), entitlementService);
+        await usageService.checkUsageAllowed(input.organizationId);
+      }
 
       // ── Q2 fix: verify project membership when projectId is supplied ──────
       // Only org-level RBAC is checked by the route middleware. If the caller

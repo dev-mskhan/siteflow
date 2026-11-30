@@ -35,6 +35,7 @@ import {
 } from '../api/subcontractorApi';
 import { useListTasksQuery } from '../features/project/taskApi';
 import { usePermission } from '../hooks/usePermission';
+import { PlanGate } from '../components/guards/PlanGate';
 import { InlineAlert } from '../components/ui/InlineAlert';
 import { useToast } from '../components/ui/Toast';
 import {
@@ -322,6 +323,7 @@ export const ProjectSubcontractorsPage: React.FC = () => {
   };
 
   return (
+    <PlanGate require="subcontractorMgmt">
     <div className="p-6 sm:p-8">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
@@ -511,5 +513,6 @@ export const ProjectSubcontractorsPage: React.FC = () => {
         )}
       </div>
     </div>
+    </PlanGate>
   );
 };

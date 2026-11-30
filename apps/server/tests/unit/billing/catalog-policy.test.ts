@@ -41,7 +41,9 @@ describe('SaaS Billing — Catalog Policy Unit Tests (10-05)', () => {
       expect(APPROVED_LIMITS.trial.activeProjects).toBe(2);
       expect(APPROVED_LIMITS.trial.teamMembers).toBe(5);
       expect(APPROVED_LIMITS.trial.storageGb).toBe(5);
-      expect(APPROVED_LIMITS.trial.aiTokensMonthly).toBe(100000);
+      expect(APPROVED_LIMITS.trial.aiTokensMonthly).toBe(25000);
+      expect(APPROVED_LIMITS.trial.ai.supportChat).toBe(true);
+      expect(APPROVED_LIMITS.trial.ai.specialistAgents).toBe(false);
 
       // Trial not in paid catalog (managed separately by trial service)
       const catalog = catalogService.getCatalog();
@@ -79,50 +81,66 @@ describe('SaaS Billing — Catalog Policy Unit Tests (10-05)', () => {
       expect(entYear.unitAmountCents).toBe(324000);
     });
 
-    it('enforces exact approved limits with AI tokens (no API calls) for all 4 plans', () => {
-      // Trial: 2 projects, 5 members, 5 GB, 100k AI tokens
-      expect(APPROVED_LIMITS.trial).toEqual({
+    it('enforces exact approved limits and AI capabilities for all 4 plans', () => {
+      // Trial: 2 projects, 5 members, 5 GB, 25k support-chat tokens
+      expect(APPROVED_LIMITS.trial).toMatchObject({
         activeProjects: 2,
         teamMembers: 5,
         storageGb: 5,
-        aiTokensMonthly: 100000,
-        features: expect.objectContaining({
+        aiTokensMonthly: 25000,
+        features: {
+          documentAi: false,
           procurementChain: true,
           subcontractorMgmt: true,
           changeOrders: true,
           aiaPaymentApps: true,
           costControl: true,
-          conversationalAi: true,
+          conversationalAi: false,
           advancedReporting: true,
-        }),
+        },
+        ai: {
+          supportChat: true,
+          specialistAgents: false,
+          maxModelTier: 'cheap',
+          maxConcurrentRuns: 1,
+        },
       });
 
-      // Starter: 3 projects, 10 members, 50 GB, 100k AI tokens, all features false
+      // Starter: 3 projects, 10 members, 50 GB, 100k AI tokens, 5 specialist agents on cheap tier
       const starter = catalogService.getPlan('starter');
-      expect(starter.limits).toEqual({
+      expect(starter.limits).toMatchObject({
         activeProjects: 3,
         teamMembers: 10,
         storageGb: 50,
         aiTokensMonthly: 100000,
         features: {
+          documentAi: true,
           procurementChain: false,
           subcontractorMgmt: false,
           changeOrders: false,
           aiaPaymentApps: false,
           costControl: false,
-          conversationalAi: false,
+          conversationalAi: true,
           advancedReporting: false,
+        },
+        ai: {
+          supportChat: true,
+          specialistAgents: true,
+          coordinatorRouting: false,
+          maxModelTier: 'cheap',
+          maxConcurrentRuns: 1,
         },
       });
 
-      // Professional: 15 projects, 50 members, 250 GB, 500k AI tokens, all features true
+      // Professional: 15 projects, 50 members, 250 GB, 500k AI tokens, balanced tier
       const pro = catalogService.getPlan('professional');
-      expect(pro.limits).toEqual({
+      expect(pro.limits).toMatchObject({
         activeProjects: 15,
         teamMembers: 50,
         storageGb: 250,
         aiTokensMonthly: 500000,
         features: {
+          documentAi: true,
           procurementChain: true,
           subcontractorMgmt: true,
           changeOrders: true,
@@ -131,16 +149,24 @@ describe('SaaS Billing — Catalog Policy Unit Tests (10-05)', () => {
           conversationalAi: true,
           advancedReporting: true,
         },
+        ai: {
+          supportChat: true,
+          specialistAgents: true,
+          coordinatorRouting: true,
+          maxModelTier: 'balanced',
+          maxConcurrentRuns: 3,
+        },
       });
 
-      // Enterprise: 100 projects, 500 members, 1TB, 2M AI tokens, all features true
+      // Enterprise: 100 projects, 500 members, 1TB, 2M AI tokens, strong tier
       const ent = catalogService.getPlan('enterprise');
-      expect(ent.limits).toEqual({
+      expect(ent.limits).toMatchObject({
         activeProjects: 100,
         teamMembers: 500,
         storageGb: 1000,
         aiTokensMonthly: 2000000,
         features: {
+          documentAi: true,
           procurementChain: true,
           subcontractorMgmt: true,
           changeOrders: true,
@@ -148,6 +174,13 @@ describe('SaaS Billing — Catalog Policy Unit Tests (10-05)', () => {
           costControl: true,
           conversationalAi: true,
           advancedReporting: true,
+        },
+        ai: {
+          supportChat: true,
+          specialistAgents: true,
+          coordinatorRouting: true,
+          maxModelTier: 'strong',
+          maxConcurrentRuns: 10,
         },
       });
     });
@@ -222,20 +255,30 @@ describe('SaaS Billing — Catalog Policy Unit Tests (10-05)', () => {
   });
 
   describe('Test 4: Feature Flag Enforcement', () => {
-    it('ensures Starter has all features disabled', () => {
+    it('ensures Trial provides support chat only and blocks specialist agents', () => {
+      const trial = APPROVED_LIMITS.trial;
+      expect(trial.ai.supportChat).toBe(true);
+      expect(trial.ai.specialistAgents).toBe(false);
+      expect(trial.features.conversationalAi).toBe(false);
+    });
+
+    it('ensures Starter enables specialist agents & document AI while restricting commercial/advanced modules', () => {
       const starter = APPROVED_LIMITS.starter;
+      expect(starter.features.documentAi).toBe(true);
+      expect(starter.features.conversationalAi).toBe(true);
+      expect(starter.ai.specialistAgents).toBe(true);
       expect(starter.features.procurementChain).toBe(false);
       expect(starter.features.subcontractorMgmt).toBe(false);
       expect(starter.features.changeOrders).toBe(false);
       expect(starter.features.aiaPaymentApps).toBe(false);
       expect(starter.features.costControl).toBe(false);
-      expect(starter.features.conversationalAi).toBe(false);
       expect(starter.features.advancedReporting).toBe(false);
     });
 
-    it('ensures Trial, Professional, and Enterprise have all features enabled', () => {
-      for (const planId of ['trial', 'professional', 'enterprise'] as const) {
+    it('ensures Professional and Enterprise have all features enabled with scaled AI caps', () => {
+      for (const planId of ['professional', 'enterprise'] as const) {
         const limits = APPROVED_LIMITS[planId];
+        expect(limits.features.documentAi).toBe(true);
         expect(limits.features.procurementChain).toBe(true);
         expect(limits.features.subcontractorMgmt).toBe(true);
         expect(limits.features.changeOrders).toBe(true);
@@ -243,7 +286,15 @@ describe('SaaS Billing — Catalog Policy Unit Tests (10-05)', () => {
         expect(limits.features.costControl).toBe(true);
         expect(limits.features.conversationalAi).toBe(true);
         expect(limits.features.advancedReporting).toBe(true);
+        expect(limits.ai.specialistAgents).toBe(true);
+        expect(limits.ai.coordinatorRouting).toBe(true);
       }
+      expect(APPROVED_LIMITS.enterprise.ai.runLimits.maxTokensPerRun).toBeGreaterThan(
+        APPROVED_LIMITS.professional.ai.runLimits.maxTokensPerRun,
+      );
+      expect(APPROVED_LIMITS.enterprise.ai.maxConcurrentRuns).toBeGreaterThan(
+        APPROVED_LIMITS.professional.ai.maxConcurrentRuns,
+      );
     });
   });
 });
