@@ -134,7 +134,8 @@ export class RealtimeDeliveryManager {
 
   private deliverLocalTenant(organizationId: string, eventData: Record<string, unknown>): number {
     let sentCount = 0;
-    const payload = `data: ${JSON.stringify(eventData)}\n\n`;
+    const eventId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const payload = `id: ${eventId}\ndata: ${JSON.stringify(eventData)}\n\n`;
 
     for (const conn of this.connections.values()) {
       if (authorizeRealtimeDelivery(conn.organizationId, organizationId)) {
@@ -156,7 +157,8 @@ export class RealtimeDeliveryManager {
 
   private deliverLocalUser(userId: string, organizationId: string, eventData: Record<string, unknown>): number {
     let sentCount = 0;
-    const payload = `data: ${JSON.stringify(eventData)}\n\n`;
+    const eventId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const payload = `id: ${eventId}\ndata: ${JSON.stringify(eventData)}\n\n`;
     for (const conn of this.connections.values()) {
       if (conn.userId !== userId || !authorizeRealtimeDelivery(conn.organizationId, organizationId)) continue;
       try {

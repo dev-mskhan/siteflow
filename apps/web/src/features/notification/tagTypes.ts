@@ -17,6 +17,11 @@ export interface NotificationTag {
     | 'MR'
     | 'Task'
     | 'ChangeOrder'
-    | 'SafetyEvent';
+    | 'SafetyEvent'
+    | 'Project'
+    | 'AgentRun'
+    | 'Member'
+    | 'Quality'
+    | 'Compliance';
   id: string | number;
 }

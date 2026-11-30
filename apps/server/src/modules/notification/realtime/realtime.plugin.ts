@@ -46,10 +46,17 @@ export async function realtimePlugin(app: FastifyInstance): Promise<void> {
         reply,
       });
 
-      // Keepalive heartbeat to prevent idle proxy or client socket termination
+      // Keepalive heartbeat — emit as a named SSE event so EventSource.onmessage
+      // fires and the client watchdog can reset its activity timer.
+      // The `: ping\n\n` comment is also written first (keeps nginx/CDN proxies
+      // happy), followed by a parseable `event: ping` message.
+      let heartbeatSeq = 0;
       const heartbeatTimer = setInterval(() => {
         try {
-          reply.raw.write(': ping\n\n');
+          heartbeatSeq += 1;
+          reply.raw.write(
+            `: ping\nevent: ping\nid: hb-${heartbeatSeq}\ndata: ${JSON.stringify({ ts: Date.now() })}\n\n`,
+          );
         } catch {
           clearInterval(heartbeatTimer);
         }

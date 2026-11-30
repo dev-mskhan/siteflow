@@ -1,15 +1,15 @@
 /**
- * NotificationBell — Group 13 realtime notification badge + dropdown.
+ * NotificationBell — Realtime notification badge + dropdown.
  *
- * Renders in AppLayout header. Polls unread-count via RTK Query (pollingInterval 60s).
- * Clicking opens a dropdown with the 20 most recent notifications.
- * Individual "mark read" and "mark all read" supported.
- * useSSENotifications is mounted here to push cache invalidations on new events.
+ * SSE connection lives exclusively in AppLayout.tsx (mounted once per tab).
+ * This component only reads connectionStatus from Redux to show the live/offline
+ * indicator — it does NOT create its own EventSource.
  */
 import React, { useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Bell, Check, CheckCheck, Wifi, WifiOff } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useSelector } from 'react-redux';
 import { cn } from '../../lib/cn';
 import {
   useGetUnreadCountQuery,
@@ -17,30 +17,65 @@ import {
   useMarkNotificationReadMutation,
   useMarkAllNotificationsReadMutation,
 } from '../../features/notification/notificationApi';
-import { useRealtimeNotifications } from '../../hooks/useRealtimeNotifications';
 import type { NotificationRecord } from '../../features/notification/notificationApi';
+import type { RootState } from '../../app/store';
 
-// Human-readable event type labels
+// ── Event type → human-readable label ────────────────────────────────────────
 function eventLabel(eventType: string): string {
   const map: Record<string, string> = {
+    // RFI
+    'rfi.submitted': 'RFI submitted',
+    'rfi.responded': 'RFI response received',
+    'rfi.closed': 'RFI closed',
     RfiOverdue: 'RFI overdue',
-    DocumentExpiring: 'Document expiring',
+    // Submittal
+    'submittal.submitted': 'Submittal submitted',
+    'submittal.reviewed': 'Submittal reviewed',
+    'submittal.closed': 'Submittal closed',
+    // Procurement
     'procurement.purchase_order.approved': 'PO approved',
     'procurement.purchase_order.rejected': 'PO rejected',
+    'procurement.material_request.approved': 'Material request approved',
+    // Project
+    'project.created': 'Project created',
+    'project.updated': 'Project updated',
+    'project.status_changed': 'Project status changed',
+    'project.member_added': 'Member added to project',
+    'project.member_removed': 'Member removed from project',
     'project.task.overdue': 'Task overdue',
-    'ai.run.completed': 'AI run completed',
-    'ai.run.failed': 'AI run failed',
-    'ai.approval.requested': 'AI approval needed',
-    'safety.event.reported': 'Safety event reported',
     'project.change_order.effected': 'Change order effected',
     'project.invoice.approved': 'Invoice approved',
     'project.payment.executed': 'Payment executed',
+    // AI
+    'ai.run.started': 'AI run started',
+    'ai.run.completed': 'AI run completed',
+    'ai.run.failed': 'AI run failed',
+    'ai.approval.requested': 'AI approval needed',
+    // Safety / quality / compliance
+    'safety.event.reported': 'Safety event reported',
+    'quality.inspection.failed': 'Inspection failed',
+    'compliance.permit.expiring': 'Permit expiring soon',
+    // Documents
+    DocumentExpiring: 'Document expiring',
+    'document.processing_completed': 'Document processed',
+    'document.processing_failed': 'Document processing failed',
+    // Billing / platform
+    'billing.subscription.status_changed': 'Subscription updated',
+    'billing.entitlement.changed': 'Entitlements changed',
+    'billing.grace.started': 'Billing grace period started',
+    'billing.grace.ended': 'Billing grace period ended',
+    'platform.organization.suspended': 'Organization suspended',
+    'platform.organization.reactivated': 'Organization reactivated',
   };
   return map[eventType] ?? eventType.replace(/[._]/g, ' ');
 }
 
+// ── Payload → human-readable subtitle ────────────────────────────────────────
+// Checks common payload field names in priority order.
 function payloadSummary(payload: Record<string, unknown>): string {
   const keys = [
+    'message',      // AI and event-notification workers store descriptions here
+    'description',
     'subject',
     'name',
     'title',
@@ -48,9 +83,10 @@ function payloadSummary(payload: Record<string, unknown>): string {
     'invoiceNumber',
     'paymentNumber',
     'changeOrderNumber',
+    'summary',
   ];
   for (const k of keys) {
-    if (payload[k]) return String(payload[k]);
+    if (payload[k] && typeof payload[k] === 'string') return payload[k] as string;
   }
   return '';
 }
@@ -63,13 +99,17 @@ function relativeTime(iso: string): string {
   return `${Math.floor(diff / 86400000)}d ago`;
 }
 
+// ── Component ─────────────────────────────────────────────────────────────────
+
 export const NotificationBell: React.FC = () => {
   const { orgId } = useParams<{ orgId: string }>();
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Wire SSE — auto-invalidates RTK tags on new events + shows toasts
-  const { status: sseStatus } = useRealtimeNotifications(orgId || '', !!orgId);
+  // Read SSE status from Redux — AppLayout.tsx owns the connection.
+  const sseStatus = useSelector((s: RootState) => s.sseNotification.connectionStatus);
+  const isConnected   = sseStatus === 'connected';
+  const isConnecting  = sseStatus === 'connecting';
 
   const { data: countData } = useGetUnreadCountQuery(
     { orgId: orgId! },
@@ -83,8 +123,8 @@ export const NotificationBell: React.FC = () => {
   const [markRead] = useMarkNotificationReadMutation();
   const [markAllRead, { isLoading: markingAll }] = useMarkAllNotificationsReadMutation();
 
-  const unread = countData?.unreadCount ?? 0;
-  const notifs = listData?.notifications ?? [];
+  const unread    = countData?.unreadCount ?? 0;
+  const notifs    = listData?.notifications ?? [];
   const hasUnread = unread > 0;
 
   const onMarkRead = async (id: string, e: React.MouseEvent) => {
@@ -121,14 +161,14 @@ export const NotificationBell: React.FC = () => {
         className="relative p-2 text-[var(--muted)] hover:text-[var(--ink)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ink)]"
       >
         <Bell className="h-5 w-5" strokeWidth={1.75} />
-        {/* SSE connection status indicator */}
-        {sseStatus.connected && (
+        {/* SSE connection status dot */}
+        {isConnected && (
           <span
             className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-[#166534] border border-[var(--surface)]"
             title="Real-time connected"
           />
         )}
-        {!sseStatus.connected && sseStatus.reconnectAttempts > 0 && (
+        {isConnecting && (
           <span
             className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-[#92400e] border border-[var(--surface)] animate-pulse"
             title="Connecting…"
@@ -168,23 +208,19 @@ export const NotificationBell: React.FC = () => {
                 <span
                   className={cn(
                     'inline-flex items-center gap-1 font-mono text-[8px] uppercase tracking-[0.1em] px-1.5 py-0.5 border',
-                    sseStatus.connected
+                    isConnected
                       ? 'border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]'
-                      : sseStatus.reconnectAttempts > 0
+                      : isConnecting
                         ? 'border-[#fde68a] bg-[#fffbeb] text-[#92400e]'
                         : 'border-[#fecaca] bg-[#fef2f2] text-[#991b1b]',
                   )}
                 >
-                  {sseStatus.connected && <Wifi className="h-2.5 w-2.5" strokeWidth={2} />}
-                  {!sseStatus.connected && sseStatus.reconnectAttempts === 0 && (
+                  {isConnected && <Wifi className="h-2.5 w-2.5" strokeWidth={2} />}
+                  {!isConnected && !isConnecting && (
                     <WifiOff className="h-2.5 w-2.5" strokeWidth={2} />
                   )}
-                  {sseStatus.reconnectAttempts > 0 && '…'}
-                  {sseStatus.connected
-                    ? 'live'
-                    : sseStatus.reconnectAttempts > 0
-                      ? 'connecting'
-                      : 'polling'}
+                  {isConnecting && '…'}
+                  {isConnected ? 'live' : isConnecting ? 'connecting' : 'polling'}
                 </span>
               </div>
               {hasUnread && (
@@ -234,7 +270,7 @@ const NotifRow: React.FC<{
   onMarkRead: (id: string, e: React.MouseEvent) => void;
 }> = ({ notif, onMarkRead }) => {
   const isUnread = notif.readAt === null;
-  const summary = payloadSummary(notif.payload);
+  const summary  = payloadSummary(notif.payload);
 
   return (
     <div

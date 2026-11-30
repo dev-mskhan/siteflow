@@ -5,14 +5,15 @@ import { RequireOrgMember } from '../guards/RequireOrgMember';
 import { AppSidebar } from './AppSidebar';
 import { AppTopbar } from './AppTopbar';
 import { useAppSelector } from '../../app/store';
-import { useRealtimeNotifications } from '../../hooks/useRealtimeNotifications';
+import { useSSENotifications } from '../../hooks/useSSENotifications';
 
 export const AppLayout: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
-  // Establish SSE connection for real-time notifications
+  // Single SSE connection for real-time notifications — mounted exactly once per tab.
+  // NotificationBell reads connectionStatus from Redux (state.sseNotification.connectionStatus).
   const currentOrg = useAppSelector((s) => s.org.activeOrg);
-  useRealtimeNotifications(currentOrg?.id || '', !!currentOrg);
+  useSSENotifications(currentOrg?.id);
 
   return (
     <OrgBootstrap>

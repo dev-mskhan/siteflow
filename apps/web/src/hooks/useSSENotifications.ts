@@ -1,32 +1,33 @@
 /**
- * useSSENotifications — Industry-standard SSE hook for real-time notifications.
+ * useSSENotifications — The single authoritative SSE hook for SiteFlow.
  *
  * Architecture:
- *   1. Single EventSource per org (industry standard — one connection per tenant)
- *   2. Event type routing — parses payload `type` field and maps to specific
- *      RTK Query cache tags for selective invalidation (not blanket)
- *   3. Connection state tracked in Redux (notificationSlice) so any component
- *      can read whether real-time is active without prop drilling
- *   4. Event deduplication — tracks recent event IDs to prevent double-processing
- *      on reconnect (5-minute sliding window, max 100 IDs)
- *   5. Heartbeat watchdog — server sends `: ping` every 15s; if no message
- *      (including heartbeat) arrives within 45s (3× heartbeat interval),
- *      force reconnect
- *   6. Toast on new events — shows a toast for user-relevant events, throttled
- *      to max 1 toast per 3 seconds
- *   7. Exponential backoff on error: 1s → 2s → 4s → 8s → 16s → 30s max
- *   8. Graceful degradation — in bypass mode, skips SSE entirely; the
- *      NotificationBell falls back to 60s polling
- *   9. Org-change safe — connection torn down and recreated on orgId change
+ *   1. One EventSource per org per tab — mounted ONLY in AppLayout.tsx.
+ *      NotificationBell reads connectionStatus from Redux (no second stream).
+ *   2. Full event-type routing — every server event maps to precise RTK Query
+ *      cache invalidation tags (notificationSlice.getTagsForEvent).
+ *   3. Connection state tracked in Redux (notificationSlice) for global access.
+ *   4. Event deduplication — 5-minute sliding window, max 100 event IDs.
+ *   5. Heartbeat watchdog — server emits a named `event: ping` message every
+ *      15s alongside the SSE comment. addEventListener('ping') resets the timer.
+ *      If no ping or data message arrives within 45s → force reconnect.
+ *   6. Toast on new events — throttled to 1 per 3s via the Redux slice.
+ *   7. Exponential backoff on error: 1s → 2s → 4s → 8s → 16s → 30s max.
+ *   8. Auth refresh on onerror — calls POST /auth/refresh before each retry to
+ *      recover silently from 15-minute access_token cookie expiry.
+ *   9. On (re)connect → invalidates Notification tags to fetch any missed events.
+ *  10. Org-change safe — connection torn down and recreated when orgId changes.
+ *  11. Graceful degradation — skips SSE in VITE_DEV_BYPASS=true mode.
  *
- * SSE message format from server (no named event prefix, generic `data:`):
- *   data: {"type":"rfi.submitted","organizationId":"org_01","projectId":"proj_01","rfiId":"rfi_02"}\n\n
- *
- * Heartbeat format (SSE comment, does NOT trigger onmessage):
- *   : ping\n\n
- *
- * Connection event:
- *   data: {"type":"CONNECTED","connectionId":"...","organizationId":"org_01"}\n\n
+ * Server-side SSE wire format:
+ *   Heartbeat (triggers addEventListener + keeps proxies alive):
+ *     : ping\nevent: ping\nid: hb-N\ndata: {"ts":...}\n\n
+ *   Domain event:
+ *     id: <ts-random>\ndata: {"type":"rfi.submitted",...}\n\n
+ *   Revocation:
+ *     event: revoked\ndata: {"reason":"..."}\n\n
+ *   Initial connect ack:
+ *     data: {"type":"CONNECTED","connectionId":"...","organizationId":"..."}\n\n
  */
 import { useEffect, useRef, useCallback } from 'react';
 import { useDispatch } from 'react-redux';
@@ -53,14 +54,21 @@ export function useSSENotifications(orgId: string | undefined) {
   const dispatch    = useDispatch();
   const { success: toastOk } = useToast();
 
-  const esRef       = useRef<EventSource | null>(null);
-  const retryRef    = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const retryCount  = useRef(0);
-  const watchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastMessageRef = useRef<number>(Date.now());
-  const isDuplicateRef = useRef(false);
+  const esRef           = useRef<EventSource | null>(null);
+  const retryRef        = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryCount      = useRef(0);
+  const watchdogRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastActivityRef = useRef<number>(Date.now());
 
-  // Invalidate specific RTK Query tags based on event type
+  // Keep a stable ref to connect() for the watchdog's closure.
+  const connectRef = useRef<() => void>(() => { /* filled after connect is defined */ });
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+
+  const resetActivity = useCallback(() => {
+    lastActivityRef.current = Date.now();
+  }, []);
+
   const invalidateForEvent = useCallback(
     (event: SSEEventPayload, currentOrgId: string) => {
       const tags = getTagsForEvent(event, currentOrgId);
@@ -71,63 +79,50 @@ export function useSSENotifications(orgId: string | undefined) {
     [dispatch],
   );
 
-  // Handle incoming SSE message
   const handleMessage = useCallback(
     (rawData: string, currentOrgId: string) => {
-      lastMessageRef.current = Date.now();
-      isDuplicateRef.current = false;
+      resetActivity();
 
       let event: SSEEventPayload;
       try {
         event = JSON.parse(rawData) as SSEEventPayload;
       } catch {
-        // Not valid JSON — could be the CONNECTED event or a comment
-        return;
+        return; // malformed frame — ignore
       }
 
-      // Skip the initial CONNECTED event — it's a connection ack, not a notification
-      if (event.type === 'CONNECTED') return;
+      if (event.type === 'CONNECTED') return; // connection ack only
 
-      // Dispatch to Redux for dedup tracking + connection state
       dispatch(sseEventReceived(event));
-
-      // Selective cache invalidation based on event type
       invalidateForEvent(event, currentOrgId);
 
-      // Show toast for user-relevant events (throttled inside the slice)
       const toast = getToastForEvent(event);
       if (toast) {
-        // The slice tracks lastToastAt for throttling; we check the Redux state
-        // by dispatching and reading the result is complex, so we use a simpler
-        // local throttle here
         toastOk(toast.title, toast.message);
       }
     },
-    [dispatch, invalidateForEvent, toastOk],
+    [dispatch, invalidateForEvent, resetActivity, toastOk],
   );
 
-  // Start heartbeat watchdog — if no message in 45s, force reconnect
+  // ── Watchdog ──────────────────────────────────────────────────────────────
+
   const startWatchdog = useCallback(() => {
     if (watchdogRef.current) clearTimeout(watchdogRef.current);
     watchdogRef.current = setTimeout(() => {
-      const elapsed = Date.now() - lastMessageRef.current;
+      const elapsed = Date.now() - lastActivityRef.current;
       if (elapsed > HEARTBEAT_TIMEOUT_MS) {
-        // Connection appears stale — close and let onerror trigger reconnect
         esRef.current?.close();
         esRef.current = null;
         dispatch(connectionStatusChanged('disconnected'));
-        // Trigger immediate reconnect
         retryCount.current = 0;
-        connect();
+        connectRef.current(); // reconnect immediately
       } else {
-        // Still alive — reset watchdog
-        startWatchdog();
+        startWatchdog(); // still alive — re-arm
       }
     }, HEARTBEAT_TIMEOUT_MS);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
 
-  // Connect to SSE endpoint
+  // ── Connect ───────────────────────────────────────────────────────────────
+
   const connect = useCallback(() => {
     if (!orgId) return;
 
@@ -135,33 +130,42 @@ export function useSSENotifications(orgId: string | undefined) {
     dispatch(connectionStatusChanged('connecting'));
 
     const url = `${API_BASE_URL}/organizations/${orgId}/notifications/stream`;
-    const es = new EventSource(url, { withCredentials: true });
+    const es  = new EventSource(url, { withCredentials: true });
     esRef.current = es;
-    lastMessageRef.current = Date.now();
+    resetActivity();
 
     es.onopen = () => {
       retryCount.current = 0;
       dispatch(connectionStatusChanged('connected'));
+      // Flush any notifications that arrived while offline
+      dispatch(
+        notificationApi.util.invalidateTags([
+          { type: 'Notification', id: orgId },
+          { type: 'Notification', id: `count_${orgId}` },
+        ]),
+      );
       startWatchdog();
     };
 
-    // Generic message handler — this is what catches server events
-    // (server sends data: {...} without named event prefixes)
+    // Named ping event — server emits `event: ping\ndata: {...}\n\n` every 15s.
+    // This fires both here AND keeps the proxy-idle timer alive.
+    es.addEventListener('ping', () => {
+      resetActivity();
+    });
+
+    // All domain events arrive as generic `data:` frames (no named event).
     es.onmessage = (ev: MessageEvent) => {
       handleMessage(ev.data, orgId);
     };
 
-    // Named event: revoked — server is forcibly closing the connection
-    // (account suspended, org suspended, session revoked)
+    // Revocation — membership removed, org suspended, session revoked.
+    // Don't reconnect: user must re-authenticate.
     es.addEventListener('revoked', (ev: MessageEvent) => {
       dispatch(connectionStatusChanged('disconnected'));
       try {
-        const data = JSON.parse(ev.data);
+        const data = JSON.parse(ev.data) as { reason?: string };
         console.warn('[SSE] Connection revoked:', data.reason);
-      } catch {
-        // ignore
-      }
-      // Don't reconnect on revocation — the user needs to re-auth
+      } catch { /* ignore */ }
       es.close();
       esRef.current = null;
       if (watchdogRef.current) clearTimeout(watchdogRef.current);
@@ -173,21 +177,30 @@ export function useSSENotifications(orgId: string | undefined) {
       dispatch(connectionStatusChanged('disconnected'));
       if (watchdogRef.current) clearTimeout(watchdogRef.current);
 
-      // Exponential backoff: 1s, 2s, 4s, 8s, 16s, 30s max
+      // Proactively refresh the access_token cookie so the next EventSource
+      // connect doesn't fail with 401 due to cookie expiry.
+      void fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+      }).catch(() => { /* best-effort */ });
+
       const backoff = Math.min(
         INITIAL_BACKOFF_MS * Math.pow(2, retryCount.current),
         MAX_BACKOFF_MS,
       );
       retryCount.current += 1;
-
-      retryRef.current = setTimeout(() => {
-        connect();
-      }, backoff);
+      retryRef.current = setTimeout(() => connectRef.current(), backoff);
     };
-  }, [orgId, dispatch, handleMessage, startWatchdog]);
+  }, [orgId, dispatch, handleMessage, resetActivity, startWatchdog]);
+
+  // Keep ref in sync after every render so the watchdog always has the latest.
+  useEffect(() => {
+    connectRef.current = connect;
+  }, [connect]);
+
+  // ── Lifecycle ─────────────────────────────────────────────────────────────
 
   useEffect(() => {
-    // Skip entirely in bypass/mock mode — no server running
     if (BYPASS || !orgId) {
       dispatch(connectionStatusChanged('idle'));
       return;
