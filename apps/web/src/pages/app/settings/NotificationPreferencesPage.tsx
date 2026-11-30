@@ -27,7 +27,7 @@
  */
 import React, { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
-import { Bell, Mail, Rss, Zap, RefreshCw, Info } from 'lucide-react';
+import { Bell, Mail, Rss, Zap, RefreshCw } from 'lucide-react';
 import {
   useGetNotificationPreferencesQuery,
   useUpdateNotificationPreferenceMutation,
@@ -45,17 +45,17 @@ type Channel = (typeof CHANNELS)[number];
 const CHANNEL_META: Record<Channel, { label: string; description: string; Icon: React.ElementType }> = {
   IN_APP: {
     label: 'In-app',
-    description: 'Stored in notification bell. Persists until read.',
+    description: 'Appears in your notification bell. Stays until you mark it read.',
     Icon: Bell,
   },
   REALTIME: {
     label: 'Live',
-    description: 'Instant toast in your browser tab via SSE push.',
+    description: 'An instant pop-up in your browser while you have the app open.',
     Icon: Zap,
   },
   EMAIL: {
     label: 'Email',
-    description: 'Sent to your account email for high-priority events only.',
+    description: 'Sent to your account email. Only available for high-priority events.',
     Icon: Mail,
   },
 };
@@ -251,16 +251,6 @@ export const NotificationPreferencesPage: React.FC = () => {
             </div>
           );
         })}
-      </div>
-
-      {/* ── Info callout ────────────────────────────────────────────── */}
-      <div className="flex items-start gap-3 border border-[#bfdbfe] bg-[#eff6ff] px-4 py-3">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#1d4ed8]" strokeWidth={1.8} />
-        <p className="text-xs text-[#1e40af] leading-relaxed">
-          <strong>Default:</strong> all preferences are <em>on</em> unless you turn them off here.
-          Email is only available for high-priority events (platform &amp; billing).
-          Live (SSE) toasts are only received while you have a browser tab open.
-        </p>
       </div>
 
       {/* ── Preference table ─────────────────────────────────────────── */}
