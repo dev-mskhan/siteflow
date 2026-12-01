@@ -8,6 +8,7 @@ import { AppLayout } from '../components/layout/AppLayout';
 // ── Guards ────────────────────────────────────────────────────────────────────
 import { RequireGuest } from '../components/guards/RequireGuest';
 import { RequireAuth } from '../components/guards/RequireAuth';
+import { RequirePermission } from '../components/guards/RequirePermission';
 
 // ── Auth pages ────────────────────────────────────────────────────────────────
 import { LoginPage } from '../pages/auth/LoginPage';
@@ -529,26 +530,26 @@ export const router = createBrowserRouter([
 
       // Org-level pages
       { path: 'dashboard', element: <DashboardPage /> },
-      { path: 'members', element: <MembersPage /> },
+      { path: 'members', element: <RequirePermission require="member:read"><MembersPage /></RequirePermission> },
 
       // Project list
-      { path: 'projects', element: <ProjectListPage /> },
+      { path: 'projects', element: <RequirePermission require="project:read"><ProjectListPage /></RequirePermission> },
 
       // Org catalog
-      { path: 'suppliers', element: <SuppliersPage /> },
-      { path: 'suppliers/:supplierId', element: <SupplierDetailPage /> },
-      { path: 'subcontractors', element: <SubcontractorsPage /> },
-      { path: 'subcontractors/:subcontractorId', element: <SubcontractorDetailPage /> },
-      { path: 'materials', element: <MaterialsPage /> },
-      { path: 'tenders', element: <TendersPage /> },
-      { path: 'tenders/:tenderId', element: <TenderDetailPage /> },
-      { path: 'reports/portfolio', element: <PortfolioReportPage /> },
+      { path: 'suppliers', element: <RequirePermission require="supplier:read"><SuppliersPage /></RequirePermission> },
+      { path: 'suppliers/:supplierId', element: <RequirePermission require="supplier:read"><SupplierDetailPage /></RequirePermission> },
+      { path: 'subcontractors', element: <RequirePermission require="subcontractor:read"><SubcontractorsPage /></RequirePermission> },
+      { path: 'subcontractors/:subcontractorId', element: <RequirePermission require="subcontractor:read"><SubcontractorDetailPage /></RequirePermission> },
+      { path: 'materials', element: <RequirePermission require="material:read"><MaterialsPage /></RequirePermission> },
+      { path: 'tenders', element: <RequirePermission require="project:read:any"><TendersPage /></RequirePermission> },
+      { path: 'tenders/:tenderId', element: <RequirePermission require="project:read:any"><TenderDetailPage /></RequirePermission> },
+      { path: 'reports/portfolio', element: <RequirePermission require="project:read"><PortfolioReportPage /></RequirePermission> },
 
       // AI Assistant
-      { path: 'ai/chat', element: <AIChatPage /> },
-      { path: 'ai/runs', element: <AIRunsPage /> },
-      { path: 'ai/approvals', element: <AIApprovalsPage /> },
-      { path: 'ai/usage', element: <AIUsagePage /> },
+      { path: 'ai/chat', element: <RequirePermission require="ai.runs.create"><AIChatPage /></RequirePermission> },
+      { path: 'ai/runs', element: <RequirePermission require="ai.runs.read"><AIRunsPage /></RequirePermission> },
+      { path: 'ai/approvals', element: <RequirePermission require="ai.approvals.decide"><AIApprovalsPage /></RequirePermission> },
+      { path: 'ai/usage', element: <RequirePermission require="ai.usage.read"><AIUsagePage /></RequirePermission> },
 
       // Project detail — ProjectShell owns the sub-nav + loads active project
       {
@@ -647,14 +648,14 @@ export const router = createBrowserRouter([
         path: 'settings',
         element: <OrgSettingsLayout />,
         children: [
-          { index: true, element: <GeneralSettingsPage /> },
-          { path: 'profile', element: <ProfileSettingsPage /> },
-          { path: 'sequences', element: <SequenceSettingsPage /> },
-          { path: 'audit', element: <AuditLogPage /> },
-          { path: 'billing', element: <BillingPage /> },
-          { path: 'exports', element: <ExportsPage /> },
-          { path: 'notifications', element: <NotificationPreferencesPage /> },
-          { path: 'ai', element: <AISettingsPage /> },
+          { index: true, element: <RequirePermission require="settings:read"><GeneralSettingsPage /></RequirePermission> },
+          { path: 'profile', element: <RequirePermission require="organization:read"><ProfileSettingsPage /></RequirePermission> },
+          { path: 'sequences', element: <RequirePermission require="settings:read"><SequenceSettingsPage /></RequirePermission> },
+          { path: 'audit', element: <RequirePermission require="audit:read"><AuditLogPage /></RequirePermission> },
+          { path: 'billing', element: <RequirePermission require="billing:read"><BillingPage /></RequirePermission> },
+          { path: 'exports', element: <RequirePermission require="settings:read"><ExportsPage /></RequirePermission> },
+          { path: 'notifications', element: <RequirePermission require="settings:read"><NotificationPreferencesPage /></RequirePermission> },
+          { path: 'ai', element: <RequirePermission require="settings:read"><AISettingsPage /></RequirePermission> },
         ],
       },
     ],

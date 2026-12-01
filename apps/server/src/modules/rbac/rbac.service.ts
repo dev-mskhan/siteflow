@@ -9,10 +9,23 @@ import { ForbiddenError } from '../auth/auth.errors.js';
 const tracer = trace.getTracer('rbac-service');
 
 export class RbacService {
+  private syncedOrgs = new Set<string>();
+
   constructor(
     private repo = new RbacRepository(),
     private cache: RbacCacheService = rbacCacheService,
   ) {}
+
+  /**
+   * Ensures an existing organization has any newly added SYSTEM_PERMISSIONS
+   * backfilled once per process lifetime.
+   */
+  async ensureOrgSystemPermissions(orgId: string): Promise<boolean> {
+    if (this.syncedOrgs.has(orgId)) return false;
+    const changed = await this.repo.syncOrgSystemPermissions(orgId);
+    this.syncedOrgs.add(orgId);
+    return changed;
+  }
 
   async getOrganizationContext(
     orgId: string,

@@ -40,6 +40,12 @@ export type PermissionKey =
   | 'ai.runs.read'
   | 'ai.runs.cancel'
   | 'ai.approvals.decide'
+  | 'ai.memory.read'
+  | 'ai.memory.manage'
+  | 'ai.usage.read'
+  | 'okf:read'
+  | 'okf:approve'
+  | 'project.invoice.create'
   | 'supplier:read'
   | 'supplier:create'
   | 'supplier:update'
@@ -170,6 +176,12 @@ export const ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
     'ai.runs.read',
     'ai.runs.cancel',
     'ai.approvals.decide',
+    'ai.memory.read',
+    'ai.memory.manage',
+    'ai.usage.read',
+    'okf:read',
+    'okf:approve',
+    'project.invoice.create',
     'supplier:read',
     'supplier:create',
     'supplier:update',
@@ -333,6 +345,12 @@ export const ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
     'ai.runs.read',
     'ai.runs.cancel',
     'ai.approvals.decide',
+    'ai.memory.read',
+    'ai.memory.manage',
+    'ai.usage.read',
+    'okf:read',
+    'okf:approve',
+    'project.invoice.create',
     'supplier:read',
     'material:read',
     'project.field-log.read',

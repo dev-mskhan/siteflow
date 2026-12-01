@@ -3,10 +3,18 @@
  * Response envelope: { success: true, data: { organization | organizations } }
  */
 import { baseApi } from '../../services/baseApi';
-import type { OrgDTO } from './orgSlice';
+import type { MemberDTO, OrgDTO } from './orgSlice';
+import type { PermissionKey } from '../../lib/permissions';
+import type { BillingStatusResponse } from '../billing/billingApi';
 
 interface ListOrgsResponse    { organizations: OrgDTO[] }
 interface SingleOrgResponse   { organization: OrgDTO }
+export interface MyOrgContextResponse {
+  organization: OrgDTO;
+  membership: MemberDTO;
+  permissions: PermissionKey[];
+  entitlements: BillingStatusResponse;
+}
 
 export const orgApi = baseApi.injectEndpoints({
   endpoints: (b) => ({
@@ -20,6 +28,12 @@ export const orgApi = baseApi.injectEndpoints({
     getOrg: b.query<SingleOrgResponse, string>({
       query: (orgId) => `/organizations/${orgId}`,
       transformResponse: (r: { data: SingleOrgResponse }) => r.data,
+      providesTags: (_r, _e, orgId) => [{ type: 'Organization', id: orgId }],
+    }),
+
+    getMyOrgContext: b.query<MyOrgContextResponse, string>({
+      query: (orgId) => `/organizations/${orgId}/me`,
+      transformResponse: (r: { data: MyOrgContextResponse }) => r.data,
       providesTags: (_r, _e, orgId) => [{ type: 'Organization', id: orgId }],
     }),
 
@@ -50,6 +64,7 @@ export const orgApi = baseApi.injectEndpoints({
 export const {
   useListOrgsQuery,
   useGetOrgQuery,
+  useGetMyOrgContextQuery,
   useCreateOrgMutation,
   useUpdateOrgMutation,
   useDeleteOrgMutation,

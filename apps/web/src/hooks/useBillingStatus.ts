@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom';
 import { APPROVED_LIMITS, type PlanId, type PlanLimits } from '@siteflow/shared';
 import { useGetBillingStatusQuery } from '../features/billing/billingApi';
 import { usePermission } from '../features/org/usePermission';
+import { useAppSelector } from '../app/store';
 import type { PlanGateKey } from '../lib/planFeatures';
 
 export type EffectivePlanId = PlanId | 'none';
@@ -9,11 +10,16 @@ export type EffectivePlanId = PlanId | 'none';
 export function useBillingStatus() {
   const { orgId } = useParams<{ orgId: string }>();
   const canReadBilling = usePermission('billing:read');
+  const bootstrapEntitlements = useAppSelector((s) => s.org.entitlements);
 
-  const { data: billing, isLoading, isError, refetch } = useGetBillingStatusQuery(
+  const { data: queriedBilling, isLoading, isError, refetch } = useGetBillingStatusQuery(
     { orgId: orgId! },
     { skip: !orgId || !canReadBilling },
   );
+
+  const billing = canReadBilling
+    ? (queriedBilling ?? bootstrapEntitlements ?? undefined)
+    : (bootstrapEntitlements ?? undefined);
 
   const billingState = billing?.billingState ?? 'none';
 
@@ -42,9 +48,8 @@ export function useBillingStatus() {
   const graceDaysLeft = billing?.trial?.gracePeriodRemainingDays ?? 0;
 
   function isFeatureAvailable(key: PlanGateKey): boolean {
-    // Non-billing-read users (e.g. Site Supervisor / Client) shouldn't be blocked by missing query;
-    // when billing isn't readable, fall back to permissive UI so RBAC handles visibility.
-    if (!canReadBilling) return true;
+    // Only fall back to permissive when neither billing query nor bootstrap entitlements exist (e.g. dev bypass)
+    if (!billing) return !canReadBilling;
     if (!limits || isExpired) return false;
 
     if (key.startsWith('ai.')) {

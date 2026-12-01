@@ -36,10 +36,10 @@ export const OrgSettingsLayout: React.FC = () => {
             {
               label: 'Operations',
               items: [
-                { to: `${base}/billing`, label: 'Billing' },
-                { to: `${base}/exports`, label: 'Exports' },
-                { to: `${base}/notifications`, label: 'Notifications' },
-                { to: `${base}/ai`, label: 'AI Assistant' },
+                { to: `${base}/billing`, label: 'Billing', permission: 'billing:read' },
+                { to: `${base}/exports`, label: 'Exports', permission: 'settings:read' },
+                { to: `${base}/notifications`, label: 'Notifications', permission: 'settings:read' },
+                { to: `${base}/ai`, label: 'AI Assistant', permission: 'settings:read' },
               ],
             },
           ]}

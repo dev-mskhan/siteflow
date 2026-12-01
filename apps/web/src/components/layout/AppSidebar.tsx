@@ -265,7 +265,7 @@ const NavContent: React.FC = () => {
             to: `/org/${orgId}/subcontractors`,
             icon: HardHatIcon,
             label: 'Subcontractors',
-            permission: 'project.subcontractor.read',
+            permission: 'subcontractor:read',
             planFeature: 'subcontractorMgmt',
             planBadge: 'Pro',
           },
@@ -279,6 +279,7 @@ const NavContent: React.FC = () => {
             to: `/org/${orgId}/tenders`,
             icon: FileSearch,
             label: 'Tenders',
+            permission: 'project:read:any',
             section: 'Pre-construction',
           },
         ]}
@@ -325,7 +326,7 @@ const NavContent: React.FC = () => {
             to: `/org/${orgId}/ai/usage`,
             icon: Gauge,
             label: 'AI usage',
-            permission: 'ai.runs.read',
+            permission: 'ai.usage.read',
           },
         ]}
       />
@@ -339,6 +340,7 @@ const NavContent: React.FC = () => {
             to: `/org/${orgId}/reports/portfolio`,
             icon: BarChart3,
             label: 'Portfolio report',
+            permission: 'project:read',
             planFeature: 'advancedReporting',
             planBadge: 'Pro',
           },

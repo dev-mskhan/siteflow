@@ -84,7 +84,7 @@ export const DashboardPage: React.FC = () => {
   const canReadProjects = usePermission('project:read');
   const canReadOrg = usePermission('organization:read');
   const canUpdateOrg = usePermission('organization:update');
-  const canReadAiUsage = usePermission('ai.runs.read');
+  const canReadAiUsage = usePermission('ai.usage.read');
 
   const {
     billingState,

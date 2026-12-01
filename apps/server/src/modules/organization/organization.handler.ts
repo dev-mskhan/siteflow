@@ -29,6 +29,12 @@ export async function handleGetOrg(request: FastifyRequest, reply: FastifyReply)
   return reply.send(createSuccessResponse({ organization: org }));
 }
 
+export async function handleGetMyOrgContext(request: FastifyRequest, reply: FastifyReply) {
+  const result = await orgService.getMyOrganizationContext(request.orgContext!);
+
+  return reply.send(createSuccessResponse(result));
+}
+
 export async function handleUpdateOrg(request: FastifyRequest, reply: FastifyReply) {
   const { organizationId } = request.params as { organizationId: string };
   const body = updateOrgSchema.parse(request.body);

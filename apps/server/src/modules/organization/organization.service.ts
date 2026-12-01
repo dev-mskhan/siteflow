@@ -8,6 +8,13 @@ import { OrganizationRepository } from './organization.repository.js';
 import { OrganizationCacheService } from './organization.cache.service.js';
 import { auditService } from '../audit/audit.service.js';
 import { trialService } from '../billing/trial.service.js';
+import { catalogService } from '../billing/catalog.service.js';
+import { entitlementService } from '../billing/entitlement.service.js';
+import { rbacService } from '../rbac/rbac.service.js';
+import { MembershipRepository } from '../membership/membership.repository.js';
+import { toMemberDTO } from '../membership/membership.service.js';
+import type { MemberDTO } from '../membership/membership.types.js';
+import type { OrganizationContext } from '../rbac/rbac.types.js';
 import { SYSTEM_PERMISSIONS, DEFAULT_ORG_ROLES } from '../rbac/permissions.seed.js';
 import {
   permissions,
@@ -309,6 +316,97 @@ export class OrganizationService {
       await this.cacheService.invalidateOrgAndAllMembers(orgId, memberUserIds);
 
       return toOrgDTO(updated);
+    });
+  }
+
+  /**
+   * Returns the authenticated caller's organization, own membership,
+   * real RBAC permissions, and plan entitlements without requiring
+   * `member:read` or `billing:read`.
+   */
+  async getMyOrganizationContext(orgContext: OrganizationContext): Promise<{
+    organization: OrgDTO;
+    membership: MemberDTO;
+    permissions: string[];
+    entitlements: {
+      billingState: 'trial' | 'trial_grace' | 'trial_expired' | 'active' | 'past_due' | 'canceled' | 'none';
+      planId: string | null;
+      trial: Awaited<ReturnType<typeof trialService.getTrial>> | null;
+      subscription: {
+        id: string;
+        planId: string;
+        planName: string;
+        interval: string;
+        status: string;
+        currentPeriodEnd: string | null;
+        cancelAtPeriodEnd: boolean;
+      } | null;
+      limits: Awaited<ReturnType<typeof entitlementService.resolveEffectiveLimits>>['limits'] | null;
+    };
+  }> {
+    return withSpan(tracer, 'org.getMyOrganizationContext', async (span) => {
+      const { organizationId, membershipId, userId } = orgContext;
+      span.setAttribute('organization.id', organizationId);
+      span.setAttribute('user.id', userId);
+
+      // Backfill any newly added system permissions onto existing orgs once per process
+      const synced = await rbacService.ensureOrgSystemPermissions(organizationId);
+      const effectiveCtx = synced
+        ? await rbacService.getOrganizationContext(organizationId, userId)
+        : orgContext;
+
+      const membershipRepo = new MembershipRepository();
+      const [organization, memberRow, trial, subscription, effective] = await Promise.all([
+        this.getOrganization(organizationId),
+        membershipRepo.findMemberWithDetails(membershipId, organizationId),
+        trialService.getTrial(organizationId),
+        catalogService.getCurrentSubscription(organizationId),
+        entitlementService.resolveEffectiveLimits(organizationId),
+      ]);
+
+      if (!memberRow || memberRow.status === 'REMOVED') {
+        throw new ForbiddenError('Not an active member of this organization');
+      }
+
+      let billingState: 'trial' | 'trial_grace' | 'trial_expired' | 'active' | 'past_due' | 'canceled' | 'none';
+      if (subscription?.subscription.status === 'ACTIVE') {
+        billingState = 'active';
+      } else if (subscription?.subscription.status === 'PAST_DUE') {
+        billingState = 'past_due';
+      } else if (subscription?.subscription.status === 'CANCELED') {
+        billingState = 'canceled';
+      } else if (trial?.graceStatus === 'active') {
+        billingState = 'trial';
+      } else if (trial?.graceStatus === 'grace-period') {
+        billingState = 'trial_grace';
+      } else if (trial?.graceStatus === 'expired' || trial?.status === 'EXPIRED') {
+        billingState = 'trial_expired';
+      } else {
+        billingState = 'none';
+      }
+
+      return {
+        organization,
+        membership: toMemberDTO(memberRow),
+        permissions: effectiveCtx.permissions,
+        entitlements: {
+          billingState,
+          planId: effective.planId,
+          trial: trial ?? null,
+          subscription: subscription
+            ? {
+                id: subscription.subscription.id,
+                planId: subscription.subscription.planId,
+                planName: subscription.plan.name,
+                interval: subscription.subscription.interval,
+                status: subscription.subscription.status,
+                currentPeriodEnd: subscription.subscription.currentPeriodEnd?.toISOString() ?? null,
+                cancelAtPeriodEnd: subscription.subscription.cancelAtPeriodEnd,
+              }
+            : null,
+          limits: effective.limits ?? subscription?.limits ?? null,
+        },
+      };
     });
   }
 }

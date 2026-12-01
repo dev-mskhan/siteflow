@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { PermissionKey } from '../../lib/permissions';
+import type { BillingStatusResponse } from '../billing/billingApi';
 
 // ─── DTO types (mirror server DTOs exactly) ───────────────────────────────────
 
@@ -35,8 +36,10 @@ interface OrgState {
   activeOrg: OrgDTO | null;
   /** Current user's own membership inside activeOrg */
   membership: MemberDTO | null;
-  /** Permission keys derived from membership.roleName via ROLE_PERMISSIONS map */
+  /** Authoritative RBAC permission keys returned by GET /organizations/:orgId/me */
   permissions: PermissionKey[];
+  /** Authoritative plan/billing entitlements returned by GET /organizations/:orgId/me */
+  entitlements: BillingStatusResponse | null;
   /** True once OrgBootstrap has settled (success OR empty/error) */
   isOrgInitialized: boolean;
   /** True while OrgBootstrap API calls are in-flight */
@@ -47,6 +50,7 @@ const initialState: OrgState = {
   activeOrg: null,
   membership: null,
   permissions: [],
+  entitlements: null,
   isOrgInitialized: false,
   isOrgLoading: false,
 };
@@ -64,11 +68,13 @@ const orgSlice = createSlice({
         org: OrgDTO;
         membership: MemberDTO;
         permissions: PermissionKey[];
+        entitlements?: BillingStatusResponse | null;
       }>,
     ) => {
       state.activeOrg = action.payload.org;
       state.membership = action.payload.membership;
       state.permissions = action.payload.permissions;
+      state.entitlements = action.payload.entitlements ?? null;
       state.isOrgInitialized = true;
       state.isOrgLoading = false;
     },
@@ -77,6 +83,7 @@ const orgSlice = createSlice({
       state.activeOrg = null;
       state.membership = null;
       state.permissions = [];
+      state.entitlements = null;
       state.isOrgInitialized = true;
       state.isOrgLoading = false;
     },
@@ -90,6 +97,7 @@ const orgSlice = createSlice({
       state.activeOrg = null;
       state.membership = null;
       state.permissions = [];
+      state.entitlements = null;
       state.isOrgInitialized = false;
       state.isOrgLoading = false;
     },

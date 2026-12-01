@@ -6,6 +6,7 @@ import {
   handleCreateOrg,
   handleListOrgs,
   handleGetOrg,
+  handleGetMyOrgContext,
   handleUpdateOrg,
 } from './organization.handler.js';
 import {
@@ -30,6 +31,7 @@ export const organizationRoutes: FastifyPluginAsync = async (fastify) => {
     scopedRoutes.addHook('preHandler', organizationContext);
 
     scopedRoutes.get('/:organizationId', { schema: getOrgSchemaDoc }, handleGetOrg);
+    scopedRoutes.get('/:organizationId/me', handleGetMyOrgContext);
     scopedRoutes.patch(
       '/:organizationId',
       { schema: updateOrgSchemaDoc, preHandler: [requirePermission('organization:update')] },

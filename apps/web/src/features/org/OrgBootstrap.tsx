@@ -1,17 +1,15 @@
 import React, { useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import { useGetOrgQuery } from './orgApi';
-import { useListMembersQuery } from './memberApi';
+import { useGetMyOrgContextQuery } from './orgApi';
 import { useAppDispatch, useAppSelector } from '../../app/store';
 import { orgContextLoaded, orgInitializedEmpty, orgLoadingStarted } from './orgSlice';
-import { derivePermissions } from '../../lib/permissions';
 
 interface OrgBootstrapProps {
   children: React.ReactNode;
 }
 
-// ── Real bootstrap — fires API calls, populates orgSlice ──────────────────────
+// ── Real bootstrap — fires /me API call, populates orgSlice ───────────────────
 const OrgBootstrapReal: React.FC<OrgBootstrapProps> = ({ children }) => {
   const { orgId } = useParams<{ orgId: string }>();
   const dispatch = useAppDispatch();
@@ -27,56 +25,40 @@ const OrgBootstrapReal: React.FC<OrgBootstrapProps> = ({ children }) => {
   }, [orgId]);
 
   const {
-    data: orgData,
-    isLoading: orgLoading,
-    isFetching: orgFetching,
-    isError: orgError,
-  } = useGetOrgQuery(orgId!, { skip: !orgId || isOrgInitialized });
-
-  const {
-    data: membersData,
-    isLoading: membersLoading,
-    isFetching: membersFetching,
-    isError: membersError,
-  } = useListMembersQuery(orgId!, { skip: !orgId || isOrgInitialized });
+    data: meData,
+    isLoading,
+    isFetching,
+    isError,
+  } = useGetMyOrgContextQuery(orgId!, { skip: !orgId || isOrgInitialized });
 
   useEffect(() => {
     if (!orgId || !currentUserId) return;
-    if (orgLoading || membersLoading || orgFetching || membersFetching) return;
+    if (isLoading || isFetching) return;
 
-    if (orgError || membersError || !orgData || !membersData) {
-      dispatch(orgInitializedEmpty());
-      return;
-    }
-
-    const mine = membersData.members.find((m) => m.userId === currentUserId);
-    if (!mine || mine.status === 'REMOVED') {
+    if (isError || !meData || meData.membership.status === 'REMOVED') {
       dispatch(orgInitializedEmpty());
       return;
     }
 
     dispatch(
       orgContextLoaded({
-        org: orgData.organization,
-        membership: mine,
-        permissions: derivePermissions(mine.roleName),
+        org: meData.organization,
+        membership: meData.membership,
+        permissions: meData.permissions,
+        entitlements: meData.entitlements,
       }),
     );
   }, [
     orgId,
     currentUserId,
-    orgLoading,
-    membersLoading,
-    orgFetching,
-    membersFetching,
-    orgError,
-    membersError,
-    orgData,
-    membersData,
+    isLoading,
+    isFetching,
+    isError,
+    meData,
     dispatch,
   ]);
 
-  if (!isOrgInitialized || orgLoading || membersLoading || orgFetching || membersFetching) {
+  if (!isOrgInitialized || isLoading || isFetching) {
     return (
       <div className="flex flex-1 items-center justify-center min-h-[calc(100dvh-64px)]">
         <Loader2 className="h-6 w-6 animate-spin text-[var(--muted)]" strokeWidth={1.5} />

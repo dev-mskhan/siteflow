@@ -1,13 +1,16 @@
 // apps/server/src/modules/rbac/rbac.repository.ts
 import { eq, and } from 'drizzle-orm';
 import { getDb } from '../../lib/db/index.js';
+import { generateId } from '../../lib/id.js';
 import {
   organizationMemberships,
   organizations,
+  roles,
   rolePermissions,
   permissions,
   type Membership,
 } from '@siteflow/database/schema';
+import { SYSTEM_PERMISSIONS, DEFAULT_ORG_ROLES } from './permissions.seed.js';
 import { rbacCacheService } from './rbac.cache.service.js';
 import { createLogger } from '@siteflow/observability/server';
 
@@ -85,5 +88,80 @@ export class RbacRepository {
     if (!membership[0]) return [];
 
     return this.getPermissionsForRole(membership[0].roleId);
+  }
+
+  /**
+   * Idempotently ensures all canonical SYSTEM_PERMISSIONS and DEFAULT_ORG_ROLES
+   * mappings exist for an organization (backfilling newly added system permissions
+   * onto existing organizations without touching custom permissions).
+   * Returns true if any new permissions or role mappings were inserted.
+   */
+  async syncOrgSystemPermissions(orgId: string): Promise<boolean> {
+    const existingPerms = await this.db
+      .select({ id: permissions.id, key: permissions.key })
+      .from(permissions);
+
+    const permIdByKey = new Map<string, string>(existingPerms.map((p) => [p.key, p.id]));
+    let changed = false;
+
+    const missingKeys = SYSTEM_PERMISSIONS.filter((k) => !permIdByKey.has(k));
+    if (missingKeys.length > 0) {
+      for (const key of missingKeys) {
+        await this.db
+          .insert(permissions)
+          .values({
+            id: generateId(),
+            key,
+            description: `System permission: ${key}`,
+          })
+          .onConflictDoNothing({ target: permissions.key });
+      }
+      const refreshedPerms = await this.db
+        .select({ id: permissions.id, key: permissions.key })
+        .from(permissions);
+      for (const p of refreshedPerms) {
+        permIdByKey.set(p.key, p.id);
+      }
+      changed = true;
+    }
+
+    const orgRoles = await this.db
+      .select({ id: roles.id, name: roles.name, isSystem: roles.isSystem })
+      .from(roles)
+      .where(eq(roles.organizationId, orgId));
+
+    for (const role of orgRoles) {
+      if (!role.isSystem) continue;
+      const expectedKeys = DEFAULT_ORG_ROLES[role.name];
+      if (!expectedKeys || expectedKeys.length === 0) continue;
+
+      const existingRolePerms = await this.db
+        .select({ permissionId: rolePermissions.permissionId })
+        .from(rolePermissions)
+        .where(eq(rolePermissions.roleId, role.id));
+      const existingSet = new Set(existingRolePerms.map((rp) => rp.permissionId));
+
+      const missingMappings: string[] = [];
+      for (const key of expectedKeys) {
+        const permId = permIdByKey.get(key);
+        if (permId && !existingSet.has(permId)) {
+          missingMappings.push(permId);
+        }
+      }
+
+      if (missingMappings.length > 0) {
+        await this.db
+          .insert(rolePermissions)
+          .values(missingMappings.map((permissionId) => ({ roleId: role.id, permissionId })))
+          .onConflictDoNothing();
+        await rbacCacheService.invalidateRolePermissions(role.id);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      await rbacCacheService.invalidateOrg(orgId);
+    }
+    return changed;
   }
 }
