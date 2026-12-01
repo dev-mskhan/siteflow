@@ -21,9 +21,11 @@ async function run() {
     END $$;
 
     DO $$ BEGIN
-      CREATE TYPE "app"."outbox_status" AS ENUM('PENDING', 'PROCESSED', 'FAILED');
+      CREATE TYPE "app"."outbox_status" AS ENUM('PENDING', 'DISPATCHED', 'PROCESSED', 'FAILED');
     EXCEPTION WHEN duplicate_object THEN null;
     END $$;
+
+    ALTER TYPE "app"."outbox_status" ADD VALUE IF NOT EXISTS 'DISPATCHED';
 
     DO $$ BEGIN
       CREATE TYPE "app"."org_status" AS ENUM('ACTIVE', 'SUSPENDED', 'ARCHIVED');

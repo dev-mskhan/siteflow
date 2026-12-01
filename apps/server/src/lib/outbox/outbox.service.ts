@@ -406,13 +406,16 @@ export class OutboxService {
             );
           }
 
-          // Mark as PROCESSED on success
+          // Queue-backed events are only DISPATCHED here; the worker marks them PROCESSED
+          // upon actual execution success (or FAILED if worker retries are exhausted).
+          // Audit-only events have no worker consumer and are complete once validated.
+          const now = new Date();
           await tx
             .update(outboxEvents)
             .set({
-              status: 'PROCESSED',
-              processedAt: new Date(),
-              updatedAt: new Date(),
+              status: auditOnly ? 'PROCESSED' : 'DISPATCHED',
+              processedAt: auditOnly ? now : null,
+              updatedAt: now,
               lastError: null,
             })
             .where(eq(outboxEvents.id, event.id));
@@ -420,7 +423,7 @@ export class OutboxService {
           processedCount++;
           logger.debug(
             { eventId: event.id, eventType: event.eventType, hasWorker },
-            auditOnly ? 'Audit-only outbox event processed' : 'Outbox event dispatched successfully',
+            auditOnly ? 'Audit-only outbox event processed' : 'Outbox event dispatched to queue',
           );
         } catch (err: any) {
           const nextRetryCount = event.retryCount + 1;
@@ -446,6 +449,75 @@ export class OutboxService {
 
       return processedCount;
     });
+  }
+
+  /**
+   * Marks a dispatched outbox event as PROCESSED after the worker completes it.
+   */
+  async markEventProcessed(outboxEventId: string): Promise<void> {
+    const now = new Date();
+    await this.db
+      .update(outboxEvents)
+      .set({
+        status: 'PROCESSED',
+        processedAt: now,
+        lastError: null,
+        updatedAt: now,
+      })
+      .where(eq(outboxEvents.id, outboxEventId));
+  }
+
+  /**
+   * Records a worker execution failure on the outbox event.
+   * Intermediate failures keep status as DISPATCHED while pg-boss retries;
+   * terminal failures (retries exhausted / dead-lettered) mark status as FAILED
+   * with retryCount = MAX_OUTBOX_RETRIES so it is surfaced for diagnostics/replay
+   * without causing an infinite auto-requeue loop.
+   */
+  async markEventWorkerFailed(
+    outboxEventId: string,
+    errorMessage: string,
+    isTerminal: boolean,
+  ): Promise<void> {
+    const now = new Date();
+    await this.db
+      .update(outboxEvents)
+      .set({
+        status: isTerminal ? 'FAILED' : 'DISPATCHED',
+        ...(isTerminal ? { retryCount: MAX_OUTBOX_RETRIES } : {}),
+        lastError: errorMessage,
+        updatedAt: now,
+      })
+      .where(eq(outboxEvents.id, outboxEventId));
+  }
+
+  /**
+   * Resets a FAILED outbox event back to PENDING for controlled replay
+   * after the underlying root cause has been resolved.
+   */
+  async replayFailedEvent(outboxEventId: string): Promise<boolean> {
+    const now = new Date();
+    const updated = await this.db
+      .update(outboxEvents)
+      .set({
+        status: 'PENDING',
+        retryCount: 0,
+        lastError: null,
+        processedAt: null,
+        updatedAt: now,
+      })
+      .where(and(eq(outboxEvents.id, outboxEventId), eq(outboxEvents.status, 'FAILED')))
+      .returning({ id: outboxEvents.id });
+
+    if (updated.length > 0) {
+      try {
+        await this.db.execute(sql`NOTIFY siteflow_outbox`);
+      } catch (err) {
+        logger.warn({ err, outboxEventId }, 'Failed to emit NOTIFY siteflow_outbox during replay');
+      }
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -530,6 +602,14 @@ export class OutboxService {
     this.listenerConnectionString = opts?.connectionString;
     let currentInterval = config.minIntervalMs;
 
+    if (typeof (this.db as { execute?: unknown })?.execute === 'function') {
+      this.db
+        .execute(sql`ALTER TYPE "app"."outbox_status" ADD VALUE IF NOT EXISTS 'DISPATCHED'`)
+        .catch((err) => {
+          logger.debug({ err }, 'Skipped outbox_status enum check during poller startup');
+        });
+    }
+
     if (config.enableListener) {
       this.startListener(opts?.connectionString).catch((err) => {
         logger.error({ err }, 'Error starting outbox listener');
@@ -611,3 +691,15 @@ export class OutboxService {
 }
 
 export const outboxService = new OutboxService();
+
+export async function markOutboxEventProcessed(outboxEventId: string): Promise<void> {
+  return outboxService.markEventProcessed(outboxEventId);
+}
+
+export async function markOutboxEventWorkerFailed(
+  outboxEventId: string,
+  errorMessage: string,
+  isTerminal: boolean,
+): Promise<void> {
+  return outboxService.markEventWorkerFailed(outboxEventId, errorMessage, isTerminal);
+}

@@ -48,7 +48,7 @@ describe('OutboxService (Unit)', () => {
   });
 
   describe('publishPendingEvents()', () => {
-    it('should dispatch pending events to queue using SKIP LOCKED batching and mark them PROCESSED', async () => {
+    it('should dispatch pending events to queue using SKIP LOCKED batching and mark them DISPATCHED (not PROCESSED)', async () => {
       const mockEvents = [
         {
           id: 'evt_1',
@@ -60,6 +60,9 @@ describe('OutboxService (Unit)', () => {
         },
       ];
 
+      const set = vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([{ id: 'evt_1' }]),
+      });
       const mockTx = {
         select: vi.fn().mockReturnValue({
           from: vi.fn().mockReturnValue({
@@ -72,11 +75,7 @@ describe('OutboxService (Unit)', () => {
             }),
           }),
         }),
-        update: vi.fn().mockReturnValue({
-          set: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue([{ id: 'evt_1' }]),
-          }),
-        }),
+        update: vi.fn().mockReturnValue({ set }),
       };
       const mockDbInstance = {
         transaction: vi.fn(async (cb: (tx: typeof mockTx) => Promise<number>) => cb(mockTx)),
@@ -99,6 +98,9 @@ describe('OutboxService (Unit)', () => {
         },
       );
       expect(mockTx.update).toHaveBeenCalled();
+      expect(set).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'DISPATCHED', processedAt: null, lastError: null }),
+      );
     });
 
     it('should process audit-only events without publishing jobs', async () => {
@@ -265,6 +267,74 @@ describe('OutboxService (Unit)', () => {
       await service.stopPoller();
       expect((service as any).isPolling).toBe(false);
       vi.useRealTimers();
+    });
+  });
+
+  describe('worker lifecycle transitions', () => {
+    it('markEventProcessed sets status PROCESSED and processedAt', async () => {
+      const where = vi.fn().mockResolvedValue([]);
+      const set = vi.fn().mockReturnValue({ where });
+      const mockDb = { update: vi.fn().mockReturnValue({ set }) };
+      const service = new OutboxService();
+      vi.spyOn(service as any, 'db', 'get').mockReturnValue(mockDb);
+
+      await service.markEventProcessed('evt_1');
+
+      expect(set).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'PROCESSED',
+          processedAt: expect.any(Date),
+          lastError: null,
+        }),
+      );
+    });
+
+    it('markEventWorkerFailed keeps DISPATCHED on intermediate failure and marks FAILED on terminal failure', async () => {
+      const where = vi.fn().mockResolvedValue([]);
+      const set = vi.fn().mockReturnValue({ where });
+      const mockDb = { update: vi.fn().mockReturnValue({ set }) };
+      const service = new OutboxService();
+      vi.spyOn(service as any, 'db', 'get').mockReturnValue(mockDb);
+
+      await service.markEventWorkerFailed('evt_1', '535 Authentication failed', false);
+      expect(set).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: 'DISPATCHED',
+          lastError: '535 Authentication failed',
+        }),
+      );
+
+      await service.markEventWorkerFailed('evt_1', '535 Authentication failed', true);
+      expect(set).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          status: 'FAILED',
+          retryCount: 5,
+          lastError: '535 Authentication failed',
+        }),
+      );
+    });
+
+    it('replayFailedEvent resets FAILED event back to PENDING and notifies', async () => {
+      const returning = vi.fn().mockResolvedValue([{ id: 'evt_1' }]);
+      const where = vi.fn().mockReturnValue({ returning });
+      const set = vi.fn().mockReturnValue({ where });
+      const execute = vi.fn().mockResolvedValue([]);
+      const mockDb = { update: vi.fn().mockReturnValue({ set }), execute };
+      const service = new OutboxService();
+      vi.spyOn(service as any, 'db', 'get').mockReturnValue(mockDb);
+
+      const replayed = await service.replayFailedEvent('evt_1');
+
+      expect(replayed).toBe(true);
+      expect(set).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'PENDING',
+          retryCount: 0,
+          lastError: null,
+          processedAt: null,
+        }),
+      );
+      expect(execute).toHaveBeenCalled();
     });
   });
 });

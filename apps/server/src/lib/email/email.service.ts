@@ -69,17 +69,31 @@ export class EmailService {
    * Sends an email via configured SMTP or Ethereal.
    */
   async sendMail(options: SendMailOptions): Promise<{ messageId: string; previewUrl?: string | false }> {
-    const transporter = await this.transporterPromise;
-
     const from = serverEnv.SMTP_FROM ?? 'SiteFlow <noreply@siteflow.dev>';
-
-    const info = await transporter.sendMail({
+    const mailPayload = {
       from,
       to: options.to,
       subject: options.subject,
       html: options.html,
       text: options.text,
-    });
+    };
+
+    let transporter = await this.transporterPromise;
+    let info;
+    try {
+      info = await transporter.sendMail(mailPayload);
+    } catch (err) {
+      const smtpErr = err as { code?: string; responseCode?: number };
+      if (this.isEthereal && (smtpErr.code === 'EAUTH' || smtpErr.responseCode === 535)) {
+        logger.warn({ err }, 'Ethereal SMTP credentials expired or rejected; recreating test account and retrying');
+        this.isEthereal = false;
+        this.transporterPromise = this.initTransporter();
+        transporter = await this.transporterPromise;
+        info = await transporter.sendMail(mailPayload);
+      } else {
+        throw err;
+      }
+    }
 
     let previewUrl: string | false = false;
     if (this.isEthereal) {

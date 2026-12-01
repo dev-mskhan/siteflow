@@ -7,7 +7,16 @@ vi.mock('../../../src/lib/queue/tenantJobLimit.js', () => ({
   releaseTenantJobLease: vi.fn(),
 }));
 
+vi.mock('../../../src/lib/outbox/outbox.service.js', () => ({
+  markOutboxEventProcessed: vi.fn(async () => {}),
+  markOutboxEventWorkerFailed: vi.fn(async () => {}),
+}));
+
 import { acquireTenantJobLease } from '../../../src/lib/queue/tenantJobLimit.js';
+import {
+  markOutboxEventProcessed,
+  markOutboxEventWorkerFailed,
+} from '../../../src/lib/outbox/outbox.service.js';
 
 describe('worker-factory (pg-boss v10)', () => {
   beforeEach(() => {
@@ -22,7 +31,7 @@ describe('worker-factory (pg-boss v10)', () => {
 
     expect(work).toHaveBeenCalledTimes(3);
     const [, workOpts] = work.mock.calls[0] as unknown as [string, Record<string, unknown>];
-    expect(workOpts).toEqual({ batchSize: 1, pollingIntervalSeconds: 2 });
+    expect(workOpts).toEqual({ batchSize: 1, includeMetadata: true, pollingIntervalSeconds: 2 });
     expect(workOpts).not.toHaveProperty('teamSize');
     expect(workOpts).not.toHaveProperty('teamConcurrency');
     expect(workOpts).not.toHaveProperty('expireInSeconds');
@@ -62,5 +71,45 @@ describe('worker-factory (pg-boss v10)', () => {
       { organizationId: 'org-1', _tenantDeferCount: 1 },
       expect.objectContaining({ startAfter: expect.any(Number), expireInSeconds: 900 }),
     );
+  });
+
+  it('marks outbox event PROCESSED on success and FAILED on terminal worker error', async () => {
+    let registeredHandler!: (jobs: PgBoss.JobWithMetadata<{ outboxEventId: string }>[]) => Promise<void>;
+    const work = vi.fn(async (_q, _opts, fn) => {
+      registeredHandler = fn;
+      return 'worker-id';
+    });
+    const boss = { work } as unknown as PgBoss;
+
+    let shouldFail = false;
+    await registerWorker<{ outboxEventId: string }>(
+      boss,
+      { queue: 'org:send-invitation-email', concurrency: 1 },
+      async () => {
+        if (shouldFail) throw new Error('535 Authentication failed');
+      },
+    );
+
+    const baseJob = {
+      id: 'job-1',
+      name: 'org:send-invitation-email',
+      data: { outboxEventId: 'evt_1' },
+      expireInSeconds: 900,
+      retryLimit: 5,
+      retryCount: 0,
+    } as unknown as PgBoss.JobWithMetadata<{ outboxEventId: string }>;
+
+    // 1. Success -> PROCESSED
+    await registeredHandler([baseJob]);
+    expect(markOutboxEventProcessed).toHaveBeenCalledWith('evt_1');
+
+    // 2. Intermediate failure (retryCount 1 < retryLimit 5) -> isTerminal = false
+    shouldFail = true;
+    await expect(registeredHandler([{ ...baseJob, retryCount: 1 }])).rejects.toThrow('535 Authentication failed');
+    expect(markOutboxEventWorkerFailed).toHaveBeenCalledWith('evt_1', '535 Authentication failed', false);
+
+    // 3. Terminal failure (retryCount 5 >= retryLimit 5) -> isTerminal = true
+    await expect(registeredHandler([{ ...baseJob, retryCount: 5 }])).rejects.toThrow('535 Authentication failed');
+    expect(markOutboxEventWorkerFailed).toHaveBeenCalledWith('evt_1', '535 Authentication failed', true);
   });
 });

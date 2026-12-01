@@ -5,6 +5,7 @@ const appSchema = pgSchema('app');
 
 export const outboxStatusEnum = appSchema.enum('outbox_status', [
   'PENDING',
+  'DISPATCHED',
   'PROCESSED',
   'FAILED',
 ]);
