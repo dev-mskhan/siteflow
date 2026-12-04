@@ -105,11 +105,27 @@ export function registerErrorHandlers(app: FastifyInstance): void {
       }
 
       // 3. Standardised response payload
+      const rawIssues =
+        statusCode < 500 && isZodError && 'issues' in error && Array.isArray((error as any).issues)
+          ? ((error as any).issues as Array<{ path?: (string | number)[]; message?: string; code?: string }>)
+          : undefined;
+
       const details = statusCode >= 500
         ? undefined
-        : isZodError && 'issues' in error
-          ? (error as any).issues
+        : rawIssues
+          ? rawIssues
           : (error as any).details;
+
+      const formattedZodMessage = rawIssues && rawIssues.length > 0
+        ? rawIssues.length === 1
+          ? (rawIssues[0]?.message ?? 'Validation failed')
+          : rawIssues
+              .map((issue) => {
+                const path = Array.isArray(issue.path) && issue.path.length > 0 ? issue.path.join('.') : '';
+                return path ? `${path}: ${issue.message ?? 'Invalid value'}` : (issue.message ?? 'Invalid value');
+              })
+              .join('; ')
+        : undefined;
 
       const responsePayload = createErrorResponse(
         statusCode >= 500 ? 'INTERNAL_SERVER_ERROR' : errorCode,
@@ -117,7 +133,7 @@ export function registerErrorHandlers(app: FastifyInstance): void {
           ? 'Internal server error'
           : (error as any).code === '22P02'
             ? 'Invalid ID format in request'
-            : (error.message ?? 'Unknown error'),
+            : (formattedZodMessage ?? error.message ?? 'Unknown error'),
         details,
         request.id,
       );

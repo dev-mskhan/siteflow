@@ -20,6 +20,7 @@ import {
 } from '../../../features/billing/billingApi';
 import { PRICING_PLANS } from '../../../content/pricing';
 import { useToast } from '../../../components/ui/Toast';
+import { usePermission } from '../../../features/org/usePermission';
 import { toastErrorMessage } from '../../../lib/authErrors';
 import { cn } from '../../../lib/cn';
 
@@ -47,6 +48,7 @@ export const BillingPage: React.FC = () => {
   const { orgId } = useParams<{ orgId: string }>();
   const [searchParams] = useSearchParams();
   const { success: toastOk, error: toastErr } = useToast();
+  const canManageBilling = usePermission('billing:manage');
 
   // Flow detection from URL params
   const flow = searchParams.get('flow'); // 'trial' | 'checkout' | null
@@ -163,8 +165,8 @@ export const BillingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Trial CTA: Only show when there is genuinely no active billing */}
-            {state === 'none' && (
+            {/* Trial CTA: Only show when there is genuinely no active billing and user can manage billing */}
+            {canManageBilling && state === 'none' && (
               <button
                 onClick={onProvision}
                 disabled={provisioning}
@@ -175,10 +177,15 @@ export const BillingPage: React.FC = () => {
             )}
           </div>
         )}
+        {!canManageBilling && (
+          <p className="text-xs text-[var(--muted)]">
+            You have read-only billing access. Contact an Organization Admin to change plans or manage payment methods.
+          </p>
+        )}
       </section>
 
       {/* ── Checkout Flow CTA (for direct purchase intent) ── */}
-      {flow === 'checkout' && state === 'none' && !billing?.subscription && (
+      {canManageBilling && flow === 'checkout' && state === 'none' && !billing?.subscription && (
         <section className="space-y-4">
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--muted)] border-b border-[var(--hairline-2)] pb-2">
             Complete your purchase
@@ -239,7 +246,7 @@ export const BillingPage: React.FC = () => {
       )}
 
       {/* ── Plan Selection (existing subscriptions or upgrade flow) ── */}
-      {state !== 'active' && flow !== 'checkout' && (
+      {canManageBilling && state !== 'active' && flow !== 'checkout' && (
         <section className="space-y-4">
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--muted)] border-b border-[var(--hairline-2)] pb-2">
             Choose a plan
@@ -308,7 +315,7 @@ export const BillingPage: React.FC = () => {
       )}
 
       {/* ── Manage Subscription (Customer Portal) ── */}
-      {(billing?.subscription != null) && (
+      {canManageBilling && billing?.subscription != null && (
         <section className="space-y-3">
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--muted)] border-b border-[var(--hairline-2)] pb-2">
             Manage subscription

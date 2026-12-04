@@ -23,6 +23,7 @@ import {
   useCreateSubcontractorMutation,
 } from '../../api/subcontractorApi';
 import { InlineAlert } from '../../components/ui/InlineAlert';
+import { PermissionGate } from '../../components/guards/PermissionGate';
 import { useToast } from '../../components/ui/Toast';
 import {
   getServerError,
@@ -103,18 +104,21 @@ export const SubcontractorsPage: React.FC = () => {
             {subcontractors.length} subcontractor{subcontractors.length !== 1 ? 's' : ''}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreate((v) => !v)}
-          className="inline-flex items-center gap-2 min-h-9 bg-[var(--ink)] px-4 text-sm font-medium text-white transition-transform hover:-translate-y-0.5 active:translate-y-0"
-        >
-          <Plus className="h-4 w-4" strokeWidth={2} />
-          New subcontractor
-        </button>
+        <PermissionGate require="subcontractor:create">
+          <button
+            type="button"
+            onClick={() => setShowCreate((v) => !v)}
+            className="inline-flex items-center gap-2 min-h-9 bg-[var(--ink)] px-4 text-sm font-medium text-white transition-transform hover:-translate-y-0.5 active:translate-y-0"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2} />
+            New subcontractor
+          </button>
+        </PermissionGate>
       </div>
 
       {/* Create panel */}
       {showCreate && (
+        <PermissionGate require="subcontractor:create">
         <div className="mb-6 border border-[var(--hairline-2)] bg-[var(--paper)] p-6 space-y-5">
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">
             New subcontractor
@@ -188,6 +192,7 @@ export const SubcontractorsPage: React.FC = () => {
             </button>
           </div>
         </div>
+        </PermissionGate>
       )}
 
       {/* Status filter */}

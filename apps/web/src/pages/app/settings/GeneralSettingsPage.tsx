@@ -14,13 +14,29 @@ import { CustomSelect } from '../../../components/ui/CustomSelect';
 import { InlineAlert } from '../../../components/ui/InlineAlert';
 import { PermissionGate } from '../../../components/guards/PermissionGate';
 import { useGetSettingsQuery, useUpdateSettingsMutation } from '../../../features/org/settingsApi';
-import { getServerError, isInlineError, isToastError, toastErrorMessage } from '../../../lib/authErrors';
+import {
+  applyFieldValidationErrors,
+  getFieldValidationErrors,
+  getServerError,
+  isInlineError,
+  isToastError,
+  toastErrorMessage,
+} from '../../../lib/authErrors';
 import { useToast } from '../../../components/ui/Toast';
 
+function isValidTimeZone(tz: string): boolean {
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const schema = z.object({
-  timezone:             z.string().min(1),
+  timezone:             z.string().min(1, 'Timezone is required').refine(isValidTimeZone, 'Invalid IANA timezone identifier'),
   currency:             z.string().length(3, 'Must be a 3-letter ISO code (e.g. USD)').toUpperCase(),
-  locale:               z.string().min(1),
+  locale:               z.string().min(1, 'Locale is required'),
   dateFormat:           z.enum(['DD_MM_YYYY', 'MM_DD_YYYY', 'YYYY_MM_DD']),
   timeFormat:           z.enum(['H12', 'H24']),
   unitSystem:           z.enum(['METRIC', 'IMPERIAL']),
@@ -79,7 +95,7 @@ export const GeneralSettingsPage: React.FC = () => {
   const { data, isLoading } = useGetSettingsQuery(orgId!);
   const [updateSettings, { isLoading: saving, error }] = useUpdateSettingsMutation();
 
-  const { register, control, handleSubmit, reset, formState: { errors, isDirty } } = useForm<FormData>({
+  const { register, control, handleSubmit, reset, setError, formState: { errors, isDirty } } = useForm<FormData>({
     resolver: zodResolver(schema),
   });
 
@@ -89,9 +105,13 @@ export const GeneralSettingsPage: React.FC = () => {
 
   useEffect(() => {
     if (error && isToastError(error)) toastErr('Save failed', toastErrorMessage(error));
-  }, [error, toastErr]);
+    if (error && isInlineError(error)) {
+      applyFieldValidationErrors<keyof FormData>(error, setError);
+    }
+  }, [error, toastErr, setError]);
 
-  const inlineErr = isInlineError(error) ? getServerError(error) : null;
+  const hasFieldErrors = Object.keys(getFieldValidationErrors(error)).length > 0;
+  const inlineErr = isInlineError(error) && !hasFieldErrors ? getServerError(error) : null;
 
   const onSubmit = async (formData: FormData) => {
     try {

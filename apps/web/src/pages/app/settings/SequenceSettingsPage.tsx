@@ -10,8 +10,9 @@ import React, { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Save } from 'lucide-react';
 import { PermissionGate } from '../../../components/guards/PermissionGate';
+import { InlineAlert } from '../../../components/ui/InlineAlert';
 import { useListSequencesQuery, useUpdateSequenceMutation, type DocumentSequenceType } from '../../../features/org/sequenceApi';
-import { isToastError, toastErrorMessage } from '../../../lib/authErrors';
+import { getServerError, isInlineError, isToastError, toastErrorMessage } from '../../../lib/authErrors';
 import { useToast } from '../../../components/ui/Toast';
 import { inputCls } from '../../../components/ui/FormField';
 
@@ -37,8 +38,10 @@ export const SequenceSettingsPage: React.FC = () => {
 
   // Local draft state per sequence type
   const [drafts, setDrafts] = useState<Record<string, { prefix: string; padding: number }>>({});
+  const [inlineErr, setInlineErr] = useState<string | null>(null);
 
   const handleChange = (type: string, field: 'prefix' | 'padding', value: string) => {
+    setInlineErr(null);
     setDrafts((prev) => ({
       ...prev,
       [type]: {
@@ -51,12 +54,14 @@ export const SequenceSettingsPage: React.FC = () => {
   const handleSave = async (type: DocumentSequenceType) => {
     const draft = drafts[type];
     if (!draft) return;
+    setInlineErr(null);
     try {
       await updateSequence({ orgId: orgId!, type, body: draft }).unwrap();
       toastOk('Sequence updated', `${SEQ_LABELS[type]} sequence has been saved.`);
       setDrafts((prev) => { const n = { ...prev }; delete n[type]; return n; });
     } catch (err) {
       if (isToastError(err as never)) toastErr('Save failed', toastErrorMessage(err as never));
+      else if (isInlineError(err as never)) setInlineErr(getServerError(err as never)?.message ?? 'Validation failed');
     }
   };
 
@@ -75,6 +80,12 @@ export const SequenceSettingsPage: React.FC = () => {
       <p className="text-sm text-[var(--muted)] mb-6">
         Configure the prefix and digit padding for each document type. The next number shown is read-only — it increments automatically when a document is created.
       </p>
+
+      {inlineErr && (
+        <div className="mb-4">
+          <InlineAlert variant="error" message={inlineErr} />
+        </div>
+      )}
 
       <div className="border border-[var(--hairline-2)]">
         {/* Header row */}

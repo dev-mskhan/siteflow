@@ -85,6 +85,7 @@ export const DashboardPage: React.FC = () => {
   const canReadOrg = usePermission('organization:read');
   const canUpdateOrg = usePermission('organization:update');
   const canReadAiUsage = usePermission('ai.usage.read');
+  const canManageBilling = usePermission('billing:manage');
 
   const {
     billingState,
@@ -280,7 +281,11 @@ export const DashboardPage: React.FC = () => {
             to={`/org/${orgId}/settings/billing`}
             className="shrink-0 inline-flex items-center gap-1.5 bg-[var(--ink)] px-3.5 py-2 text-xs font-medium text-white hover:opacity-90 transition-opacity"
           >
-            {billingState === 'trial' ? 'Upgrade to unlock 5 AI agents' : 'Manage billing'}
+            {!canManageBilling
+              ? 'View billing'
+              : billingState === 'trial'
+                ? 'Upgrade to unlock 5 AI agents'
+                : 'Manage billing'}
             <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2} />
           </Link>
         </div>

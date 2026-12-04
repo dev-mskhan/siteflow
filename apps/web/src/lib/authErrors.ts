@@ -40,6 +40,49 @@ function isServerFailureStatus(status: FetchBaseQueryError['status']): boolean {
   return typeof status === 'number' ? status >= 500 : /^\d+$/.test(status) && Number(status) >= 500;
 }
 
+function extractValidationIssues(serverError: ServerError): Array<{ path: string; message: string }> {
+  const rawList: unknown[] = Array.isArray(serverError.details)
+    ? serverError.details
+    : (() => {
+        if (typeof serverError.message !== 'string') return [];
+        const trimmed = serverError.message.trim();
+        if (!trimmed.startsWith('[')) return [];
+        try {
+          const parsed: unknown = JSON.parse(trimmed);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      })();
+
+  return rawList.reduce<Array<{ path: string; message: string }>>((acc, candidate) => {
+    if (!candidate || typeof candidate !== 'object') return acc;
+    const item = candidate as { path?: unknown; message?: unknown };
+    if (typeof item.message !== 'string' || !item.message) return acc;
+    const path = Array.isArray(item.path) ? item.path.join('.') : '';
+    acc.push({ path, message: item.message });
+    return acc;
+  }, []);
+}
+
+function normalizeServerError(serverError: ServerError): ServerError {
+  if (typeof serverError.message === 'string' && serverError.message.trim().startsWith('[')) {
+    const issues = extractValidationIssues(serverError);
+    if (issues.length > 0) {
+      const formatted =
+        issues.length === 1
+          ? issues[0]!.message
+          : issues.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)).join('; ');
+      return {
+        ...serverError,
+        message: formatted,
+        details: serverError.details ?? issues,
+      };
+    }
+  }
+  return serverError;
+}
+
 export function getFieldValidationErrors(
   error: FetchBaseQueryError | SerializedError | undefined,
 ): Record<string, string> {
@@ -48,26 +91,26 @@ export function getFieldValidationErrors(
     return {};
   }
 
-  const details = serverError.details;
-  const candidates = Array.isArray(details)
-    ? details
-    : (() => {
-        if (typeof serverError.message !== 'string') return [];
-        try {
-          const parsed: unknown = JSON.parse(serverError.message);
-          return Array.isArray(parsed) ? parsed : [];
-        } catch {
-          return [];
-        }
-      })();
-
-  return candidates.reduce<Record<string, string>>((result, candidate) => {
-    if (!candidate || typeof candidate !== 'object') return result;
-    const item = candidate as { path?: unknown; message?: unknown };
-    const path = Array.isArray(item.path) ? item.path.join('.') : '';
-    if (path && typeof item.message === 'string') result[path] = item.message;
+  return extractValidationIssues(serverError).reduce<Record<string, string>>((result, issue) => {
+    if (issue.path) result[issue.path] = issue.message;
     return result;
   }, {});
+}
+
+/**
+ * Applies backend field validation errors onto a react-hook-form `setError` handler.
+ * Returns true if at least one field error was mapped.
+ */
+export function applyFieldValidationErrors<TField extends string>(
+  error: FetchBaseQueryError | SerializedError | undefined,
+  setError: (name: TField, error: { type: string; message: string }) => void,
+): boolean {
+  const fieldErrors = getFieldValidationErrors(error);
+  const entries = Object.entries(fieldErrors);
+  for (const [field, message] of entries) {
+    setError(field as TField, { type: 'server', message });
+  }
+  return entries.length > 0;
 }
 
 /** Extracts the server { code, message } from an RTK Query error, if present */
@@ -85,15 +128,19 @@ export function getServerError(
       error?: ServerError | string;
       code?: string;
       message?: string;
+      details?: unknown;
       metadata?: Record<string, unknown>;
     };
-    if (data.error && typeof data.error === 'object') return data.error;
+    if (data.error && typeof data.error === 'object') {
+      return normalizeServerError(data.error);
+    }
     if (typeof data.message === 'string') {
-      return {
+      return normalizeServerError({
         code: data.code ?? 'UNKNOWN',
         message: data.message,
+        details: data.details,
         metadata: data.metadata,
-      };
+      });
     }
   }
 
