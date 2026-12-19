@@ -44,7 +44,8 @@ function handleEntitlementReply(
  */
 export function requirePlanFeature(feature: keyof PlanLimits['features']) {
   return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    const organizationId = (request as any).organizationId;
+    const organizationId =
+      request.orgContext?.organizationId ?? (request as { organizationId?: string }).organizationId;
 
     if (!organizationId) {
       return reply.code(500).send(
@@ -72,7 +73,8 @@ export function requirePlanFeature(feature: keyof PlanLimits['features']) {
  */
 export function requireAiCapability(capability: BooleanAiCapability) {
   return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    const organizationId = (request as any).organizationId;
+    const organizationId =
+      request.orgContext?.organizationId ?? (request as { organizationId?: string }).organizationId;
 
     if (!organizationId) {
       return reply.code(500).send(

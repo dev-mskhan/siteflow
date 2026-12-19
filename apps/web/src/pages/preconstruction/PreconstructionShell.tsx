@@ -27,7 +27,7 @@ export const PreconstructionShell: React.FC = () => {
 
   return (
     <div className="flex flex-col min-h-0">
-      <div className="border-b border-[var(--hairline-2)] bg-[var(--paper)] px-6 sm:px-8">
+      <div className="border-b border-[var(--hairline-2)] bg-[var(--surface-2)] px-6 sm:px-8">
         <nav className="flex overflow-x-auto gap-0 -mb-px">
           <Tab to={`${base}/proposals`} label="Proposals" />
           <Tab to={`${base}/estimates`} label="Estimates" />

@@ -24,6 +24,7 @@ import {
 } from '../../api/subcontractorApi';
 import { InlineAlert } from '../../components/ui/InlineAlert';
 import { PermissionGate } from '../../components/guards/PermissionGate';
+import { PlanGate } from '../../components/guards/PlanGate';
 import { useToast } from '../../components/ui/Toast';
 import {
   getServerError,
@@ -95,6 +96,7 @@ export const SubcontractorsPage: React.FC = () => {
   const subcontractors = data?.data ?? [];
 
   return (
+    <PlanGate require="subcontractorMgmt">
     <div className="p-6 sm:p-8">
       {/* Header */}
       <div className="flex items-start justify-between gap-4 mb-6">
@@ -262,5 +264,6 @@ export const SubcontractorsPage: React.FC = () => {
         )}
       </div>
     </div>
+    </PlanGate>
   );
 };

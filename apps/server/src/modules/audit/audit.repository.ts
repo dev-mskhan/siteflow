@@ -2,8 +2,15 @@
 import { eq, and, desc } from 'drizzle-orm';
 import { getDb } from '../../lib/db/index.js';
 import { generateId } from '../../lib/id.js';
-import { auditLogs, type AuditLog, type NewAuditLog } from '@siteflow/database/schema';
+import { auditLogs, users, type AuditLog, type NewAuditLog } from '@siteflow/database/schema';
 import { createLogger } from '@siteflow/observability/server';
+
+export interface AuditLogWithActor {
+  log: AuditLog;
+  actorFirstName: string | null;
+  actorLastName: string | null;
+  actorEmail: string | null;
+}
 
 const logger = createLogger({ name: 'audit-repository' });
 
@@ -26,14 +33,21 @@ export class AuditRepository {
     orgId: string,
     limit = 50,
     offset = 0,
-  ): Promise<AuditLog[]> {
-    return this.db
-      .select()
+  ): Promise<AuditLogWithActor[]> {
+    const rows = await this.db
+      .select({
+        log: auditLogs,
+        actorFirstName: users.firstName,
+        actorLastName: users.lastName,
+        actorEmail: users.email,
+      })
       .from(auditLogs)
+      .leftJoin(users, eq(auditLogs.actorUserId, users.id))
       .where(eq(auditLogs.organizationId, orgId))
       .orderBy(desc(auditLogs.createdAt))
       .limit(limit)
       .offset(offset);
+    return rows;
   }
 
   async findByOrgAndAction(orgId: string, action: string): Promise<AuditLog[]> {

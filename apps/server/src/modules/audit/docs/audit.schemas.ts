@@ -26,6 +26,8 @@ const auditLogSchema = {
     id: { type: 'string', example: 'aud_01J9Z0F8QPXKMPQ1VRFP1D5K3F' },
     organizationId: { type: 'string', example: '01J9Z0F8QPXKMPQ1VRFP1D5K3A' },
     actorUserId: { type: 'string', nullable: true, example: 'usr_01J9Z0F8QPXKMPQ1VRFP1D5K3B' },
+    actorName: { type: 'string', nullable: true, example: 'Alex Smith' },
+    actorEmail: { type: 'string', nullable: true, example: 'alex@acme.com' },
     action: { type: 'string', example: 'organization.created' },
     resourceType: { type: 'string', nullable: true, example: 'Organization' },
     resourceId: { type: 'string', nullable: true, example: '01J9Z0F8QPXKMPQ1VRFP1D5K3A' },

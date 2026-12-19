@@ -291,10 +291,18 @@ export async function reconcileStripeWebhookEvent(
     if (existingAssociation && !existingAssociation.isCurrent) {
       throw new StripeWebhookQuarantineError('SUBSCRIPTION_ASSOCIATION_NOT_CURRENT');
     }
+    const isReplacingCanceledSubscription = Boolean(
+      current &&
+        current.status === 'CANCELED' &&
+        current.stripeSubscriptionId &&
+        current.stripeSubscriptionId !== facts.subscription.id &&
+        next.status !== 'CANCELED',
+    );
     if (
       current &&
       current.stripeSubscriptionId &&
-      current.stripeSubscriptionId !== facts.subscription.id
+      current.stripeSubscriptionId !== facts.subscription.id &&
+      !isReplacingCanceledSubscription
     ) {
       throw new StripeWebhookQuarantineError('CURRENT_SUBSCRIPTION_CONFLICT');
     }
@@ -400,7 +408,13 @@ export async function reconcileStripeWebhookEvent(
       current?.metadata,
       receivedEventDate,
     );
-    if (!current) {
+    if (!current || isReplacingCanceledSubscription) {
+      if (isReplacingCanceledSubscription && current) {
+        await tx
+          .update(saasSubscriptions)
+          .set({ isCurrent: false, updatedAt: receivedEventDate })
+          .where(eq(saasSubscriptions.id, current.id));
+      }
       const created = await tx
         .insert(saasSubscriptions)
         .values({

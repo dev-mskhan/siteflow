@@ -30,7 +30,7 @@ import { AskAIButton } from '../../components/ai/AskAIButton';
 import { useOrgContext } from '../../features/org/useOrgContext';
 import { useListMembersQuery } from '../../features/org/memberApi';
 import { useListInvitationsQuery } from '../../features/org/invitationApi';
-import { useListAuditLogsQuery, AUDIT_ACTION_LABELS } from '../../features/org/auditApi';
+import { useListAuditLogsQuery, formatAuditAction, formatAuditDetails } from '../../features/org/auditApi';
 import { useGetProfileQuery } from '../../features/org/profileApi';
 import { useListProjectsQuery } from '../../features/project/projectApi';
 import { useGetCurrentAIUsageQuery } from '../../features/ai/aiUsageApi';
@@ -776,11 +776,16 @@ export const DashboardPage: React.FC = () => {
                             className={`h-3.5 w-3.5 shrink-0 ${isDenied ? 'text-[#991b1b]' : 'text-[var(--muted)]'}`}
                             strokeWidth={1.75}
                           />
-                          <p
-                            className={`text-sm truncate ${isDenied ? 'text-[#991b1b]' : 'text-[var(--ink)]'}`}
-                          >
-                            {AUDIT_ACTION_LABELS[log.action] ?? log.action}
-                          </p>
+                          <div className="min-w-0">
+                            <p
+                              className={`text-sm truncate ${isDenied ? 'text-[#991b1b]' : 'text-[var(--ink)]'}`}
+                            >
+                              {formatAuditAction(log.action)}
+                            </p>
+                            <p className="text-xs text-[var(--muted)] truncate">
+                              {formatAuditDetails(log)}
+                            </p>
+                          </div>
                         </div>
                         <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--muted)] shrink-0 whitespace-nowrap">
                           {formatRelativeTime(log.createdAt)}

@@ -41,7 +41,10 @@ describe('SaaS Billing — Hosted Checkout (10-12)', () => {
         id: 'cs_checkout_fixture',
         url: 'https://checkout.example.test/session',
       });
-    return { createCustomer, createCheckoutSession };
+    const listCustomerSubscriptions = vi
+      .spyOn(stripeAdapter, 'listCustomerSubscriptions')
+      .mockResolvedValue([]);
+    return { createCustomer, createCheckoutSession, listCustomerSubscriptions };
   }
 
   it('creates a hosted session from the approved catalog and reuses the customer association on retry', async () => {
@@ -191,6 +194,36 @@ describe('SaaS Billing — Hosted Checkout (10-12)', () => {
       }),
       expect.any(String),
     );
+  });
+
+  it('blocks duplicate Checkout when Stripe already has an active subscription for the customer', async () => {
+    const { token, orgId } = await createOrganization();
+    const stripe = mockStripe(`cus_dup_${orgId}`);
+    await customerRepository.createOrGet(orgId, 'test', `cus_dup_${orgId}`);
+    stripe.listCustomerSubscriptions.mockResolvedValueOnce([
+      {
+        id: 'sub_existing_active',
+        status: 'active',
+        current_period_start: 1_760_000_000,
+        current_period_end: 1_762_592_000,
+        cancel_at_period_end: false,
+        customer: `cus_dup_${orgId}`,
+        items: { data: [] } as any,
+      },
+    ]);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/v1/organizations/${orgId}/billing/checkout`,
+      headers: {
+        authorization: `Bearer ${token}`,
+        'idempotency-key': 'duplicate-stripe-sub-test',
+      },
+      payload: { planId: 'professional', interval: 'month' },
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(stripe.createCheckoutSession).not.toHaveBeenCalled();
   });
 });
 

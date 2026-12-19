@@ -6,7 +6,7 @@
  * indicator — it does NOT create its own EventSource.
  */
 import React, { useState, useCallback } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Bell, Check, CheckCheck, Wifi, WifiOff } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useSelector } from 'react-redux';
@@ -71,25 +71,102 @@ function eventLabel(eventType: string): string {
   return map[eventType] ?? eventType.replace(/[._]/g, ' ');
 }
 
+const PLAN_LABELS: Record<string, string> = {
+  trial: 'Free Trial',
+  starter: 'Starter',
+  professional: 'Professional',
+  enterprise: 'Enterprise',
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  ACTIVE: 'Active',
+  TRIALING: 'Trial',
+  PAST_DUE: 'Payment past due',
+  CANCELED: 'Canceled',
+  UNPAID: 'Unpaid',
+  EXPIRED: 'Expired',
+};
+
+function formatPlan(v: unknown): string | null {
+  if (typeof v !== 'string' || !v) return null;
+  return PLAN_LABELS[v.toLowerCase()] ?? v;
+}
+
+function formatStatus(v: unknown): string | null {
+  if (typeof v !== 'string' || !v) return null;
+  return STATUS_LABELS[v.toUpperCase()] ?? v;
+}
+
 // ── Payload → human-readable subtitle ────────────────────────────────────────
-// Checks common payload field names in priority order.
-function payloadSummary(payload: Record<string, unknown>): string {
+function payloadSummary(payload: Record<string, unknown>, eventType: string): string {
   const keys = [
     'message',      // AI and event-notification workers store descriptions here
     'description',
+    'summary',
     'subject',
-    'name',
     'title',
+    'name',
     'rfiNumber',
     'invoiceNumber',
     'paymentNumber',
     'changeOrderNumber',
-    'summary',
   ];
   for (const k of keys) {
     if (payload[k] && typeof payload[k] === 'string') return payload[k] as string;
   }
+
+  // Fallback formatting for older persisted billing notifications
+  if (eventType === 'billing.entitlement.changed') {
+    const fromPlan = formatPlan(payload.fromPlanId);
+    const toPlan = formatPlan(payload.toPlanId ?? payload.planId);
+    if (fromPlan && toPlan && fromPlan !== toPlan) {
+      return `Plan changed from ${fromPlan} to ${toPlan}.`;
+    }
+    if (toPlan) return `Workspace features updated for ${toPlan}.`;
+    return 'Your workspace plan features and limits were updated.';
+  }
+
+  if (eventType === 'billing.subscription.status_changed') {
+    const from = formatStatus(payload.fromStatus);
+    const to = formatStatus(payload.status ?? payload.toStatus);
+    if (from && to && from !== to) return `Status changed from ${from} to ${to}.`;
+    if (to) return `Your subscription is now ${to}.`;
+    return 'Your subscription status was updated.';
+  }
+
+  if (eventType === 'billing.grace.started') {
+    return 'Your trial ended — choose a plan to keep full access.';
+  }
+  if (eventType === 'billing.grace.ended') {
+    return 'Your billing grace period has ended.';
+  }
+
   return '';
+}
+
+function getNotificationHref(orgId: string | undefined, notif: NotificationRecord): string | null {
+  if (!orgId) return null;
+  const p = notif.payload ?? {};
+  if (notif.eventType.startsWith('billing.')) {
+    return `/org/${orgId}/settings/billing`;
+  }
+  if (notif.eventType.startsWith('ai.approval')) {
+    return `/org/${orgId}/ai/approvals`;
+  }
+  if (notif.eventType.startsWith('ai.')) {
+    return `/org/${orgId}/ai/runs`;
+  }
+  const projectId = notif.projectId ?? (typeof p.projectId === 'string' ? p.projectId : null);
+  if (projectId) {
+    if (notif.eventType.startsWith('rfi.') || notif.eventType === 'RfiOverdue') {
+      return `/org/${orgId}/projects/${projectId}/rfis`;
+    }
+    if (notif.eventType.startsWith('submittal.')) {
+      return `/org/${orgId}/projects/${projectId}/submittals`;
+    }
+    return `/org/${orgId}/projects/${projectId}`;
+  }
+  return null;
 }
 
 function relativeTime(iso: string): string {
@@ -104,6 +181,7 @@ function relativeTime(iso: string): string {
 
 export const NotificationBell: React.FC = () => {
   const { orgId } = useParams<{ orgId: string }>();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
 
   const closePanel = useCallback(() => setOpen(false), []);
@@ -244,7 +322,21 @@ export const NotificationBell: React.FC = () => {
                   </p>
                 </div>
               ) : (
-                notifs.map((n) => <NotifRow key={n.id} notif={n} onMarkRead={onMarkRead} />)
+                notifs.map((n) => (
+                  <NotifRow
+                    key={n.id}
+                    notif={n}
+                    href={getNotificationHref(orgId, n)}
+                    onNavigate={(href) => {
+                      if (n.readAt === null) {
+                        markRead({ orgId: orgId!, notificationId: n.id }).catch(() => null);
+                      }
+                      setOpen(false);
+                      navigate(href);
+                    }}
+                    onMarkRead={onMarkRead}
+                  />
+                ))
               )}
             </div>
           </motion.div>
@@ -258,16 +350,20 @@ export const NotificationBell: React.FC = () => {
 
 const NotifRow: React.FC<{
   notif: NotificationRecord;
+  href: string | null;
+  onNavigate: (href: string) => void;
   onMarkRead: (id: string, e: React.MouseEvent) => void;
-}> = ({ notif, onMarkRead }) => {
+}> = ({ notif, href, onNavigate, onMarkRead }) => {
   const isUnread = notif.readAt === null;
-  const summary  = payloadSummary(notif.payload);
+  const summary  = payloadSummary(notif.payload ?? {}, notif.eventType);
 
   return (
     <div
+      onClick={href ? () => onNavigate(href) : undefined}
       className={cn(
         'flex items-start gap-3 px-4 py-3 border-b border-[var(--hairline-2)] last:border-b-0 transition-colors',
         isUnread ? 'bg-[var(--surface)]' : 'bg-[var(--paper)]',
+        href && 'cursor-pointer hover:bg-[var(--surface-2)]',
       )}
     >
       {/* Unread dot */}
@@ -283,9 +379,9 @@ const NotifRow: React.FC<{
           {eventLabel(notif.eventType)}
         </p>
         {summary && (
-          <p className="font-mono text-[9px] text-[var(--muted)] truncate mt-0.5">{summary}</p>
+          <p className="text-xs text-[var(--muted)] leading-snug line-clamp-2 mt-0.5">{summary}</p>
         )}
-        <p className="font-mono text-[9px] text-[var(--muted)] mt-0.5">
+        <p className="font-mono text-[9px] text-[var(--muted)] mt-1">
           {relativeTime(notif.deliveredAt ?? notif.createdAt)}
         </p>
       </div>

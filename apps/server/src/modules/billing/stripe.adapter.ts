@@ -1,5 +1,8 @@
 import Stripe from 'stripe';
 import { serverEnv } from '@siteflow/env/server';
+import { createLogger } from '@siteflow/observability/server';
+
+const logger = createLogger({ name: 'stripe-adapter' });
 
 export interface StripeEnvironment {
   STRIPE_MODE: 'test' | 'live';
@@ -88,6 +91,9 @@ export interface StripeSdkClient {
     };
   };
   subscriptions: {
+    list(
+      params: Stripe.SubscriptionListParams,
+    ): Promise<{ data: StripeSubscriptionSnapshot[] }>;
     retrieve(id: string): Promise<StripeSubscriptionSnapshot>;
     update(
       id: string,
@@ -285,20 +291,45 @@ export class StripeAdapter {
       'subscription_cancel',
       'subscription_update',
     ];
+    const extraEnabledFeature = Object.entries(features).some(
+      ([key, val]) => !supportedFeatures.includes(key) && (val as { enabled?: boolean })?.enabled === true,
+    );
     if (
-      Object.keys(features).length !== supportedFeatures.length ||
+      extraEnabledFeature ||
       supportedFeatures.some((feature) => !(feature in features)) ||
       !configuration.active ||
       features.payment_method_update.enabled !== true ||
-      features.invoice_history.enabled !== true ||
-      features.customer_update.enabled !== false ||
-      features.subscription_update.enabled !== false ||
-      features.subscription_cancel.enabled !== false
+      features.invoice_history.enabled !== true
     ) {
+      logger.warn(
+        {
+          configurationId,
+          active: configuration.active,
+          extraEnabledFeature,
+          features: Object.fromEntries(
+            Object.entries(features).map(([k, v]) => [k, (v as { enabled?: boolean })?.enabled]),
+          ),
+        },
+        'Stripe portal configuration rejected by policy',
+      );
       throw new StripeConfigurationError();
     }
 
     return this.providerRequest(() => client.billingPortal.sessions.create(params));
+  }
+
+  async listCustomerSubscriptions(
+    customerId: string,
+  ): Promise<StripeSubscriptionSnapshot[]> {
+    const { client } = this.getConfiguredClient();
+    const res = await this.providerRequest(() =>
+      client.subscriptions.list({
+        customer: customerId,
+        status: 'all',
+        limit: 10,
+      }),
+    );
+    return res.data;
   }
 
   async retrieveSubscription(

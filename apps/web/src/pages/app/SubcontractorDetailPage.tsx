@@ -21,6 +21,7 @@ import {
   useUpdateContactMutation,
 } from '../../api/subcontractorApi';
 import { InlineAlert } from '../../components/ui/InlineAlert';
+import { PermissionGate } from '../../components/guards/PermissionGate';
 import { useToast } from '../../components/ui/Toast';
 import {
   getServerError,
@@ -197,13 +198,15 @@ export const SubcontractorDetailPage: React.FC = () => {
           </div>
         </div>
         {!isEditing && (
-          <button
-            type="button"
-            onClick={startEdit}
-            className="inline-flex items-center gap-1.5 border border-[var(--hairline-2)] px-3 py-1.5 text-sm font-medium hover:bg-[var(--surface-2)] transition-colors"
-          >
-            <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} /> Edit
-          </button>
+          <PermissionGate require="subcontractor:update">
+            <button
+              type="button"
+              onClick={startEdit}
+              className="inline-flex items-center gap-1.5 border border-[var(--hairline-2)] px-3 py-1.5 text-sm font-medium hover:bg-[var(--surface-2)] transition-colors"
+            >
+              <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} /> Edit
+            </button>
+          </PermissionGate>
         )}
       </div>
 
@@ -288,13 +291,15 @@ export const SubcontractorDetailPage: React.FC = () => {
       <div>
         <div className="flex items-center justify-between mb-3">
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">Contacts</p>
-          <button
-            type="button"
-            onClick={() => setShowAddContact((v) => !v)}
-            className="inline-flex items-center gap-1.5 text-xs font-medium border border-[var(--hairline-2)] px-3 py-1.5 hover:bg-[var(--surface-2)] transition-colors"
-          >
-            <Plus className="h-3 w-3" strokeWidth={2} /> Add contact
-          </button>
+          <PermissionGate require="subcontractor:update">
+            <button
+              type="button"
+              onClick={() => setShowAddContact((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium border border-[var(--hairline-2)] px-3 py-1.5 hover:bg-[var(--surface-2)] transition-colors"
+            >
+              <Plus className="h-3 w-3" strokeWidth={2} /> Add contact
+            </button>
+          </PermissionGate>
         </div>
 
         {showAddContact && (
@@ -377,10 +382,14 @@ export const SubcontractorDetailPage: React.FC = () => {
                   <p className="text-sm text-[var(--muted)] truncate">{c.role ?? '—'}</p>
                   <p className="font-mono text-[10px] text-[var(--muted)] truncate">{c.email ?? '—'}</p>
                   <p className="font-mono text-[10px] text-[var(--muted)]">{c.phone ?? '—'}</p>
-                  <button type="button" onClick={() => startEditContact(c.id)}
-                    className="p-1.5 text-[var(--muted)] hover:text-[var(--ink)] transition-colors">
-                    <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </button>
+                  <PermissionGate require="subcontractor:update">
+                    <button type="button" onClick={() => startEditContact(c.id)}
+                      title="Edit contact"
+                      aria-label="Edit contact"
+                      className="p-1.5 text-[var(--muted)] hover:text-[var(--ink)] transition-colors">
+                      <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </button>
+                  </PermissionGate>
                 </div>
               )
             )

@@ -25,6 +25,7 @@ import {
   useTransitionTenderMutation,
 } from '../../features/project/preconstructionApi';
 import { useToast } from '../../components/ui/Toast';
+import { PermissionGate } from '../../components/guards/PermissionGate';
 import { toastErrorMessage } from '../../lib/authErrors';
 import { inputCls } from '../../components/ui/FormField';
 import type { TenderStatus } from '../../types/preconstructionTypes';
@@ -179,25 +180,27 @@ export const TenderDetailPage: React.FC = () => {
             </div>
             <h1 className="text-xl font-medium tracking-[-0.03em]">{tender.title}</h1>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {!editing && tender.status === 'OPEN' && (
-              <button type="button" onClick={openEdit}
-                className="inline-flex items-center gap-1.5 border border-[var(--hairline-2)] px-3 py-1.5 text-sm font-medium hover:bg-[var(--surface-2)] transition-colors">
-                <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} /> Edit
-              </button>
-            )}
-            {transitions.map((tr) => (
-              <button key={tr.status} type="button" disabled={transitioning}
-                onClick={() => onTransition(tr.status)}
-                className={`font-mono text-[9px] uppercase tracking-[0.1em] border px-3 py-1.5 transition-colors disabled:opacity-50 ${
-                  tr.danger
-                    ? 'border-[#fecaca] text-[#991b1b] hover:bg-[#fef2f2]'
-                    : 'border-[var(--hairline-2)] hover:bg-[var(--surface-2)]'
-                }`}>
-                {tr.label}
-              </button>
-            ))}
-          </div>
+          <PermissionGate require="project:write:any">
+            <div className="flex items-center gap-2 shrink-0">
+              {!editing && tender.status === 'OPEN' && (
+                <button type="button" onClick={openEdit}
+                  className="inline-flex items-center gap-1.5 border border-[var(--hairline-2)] px-3 py-1.5 text-sm font-medium hover:bg-[var(--surface-2)] transition-colors">
+                  <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} /> Edit
+                </button>
+              )}
+              {transitions.map((tr) => (
+                <button key={tr.status} type="button" disabled={transitioning}
+                  onClick={() => onTransition(tr.status)}
+                  className={`font-mono text-[9px] uppercase tracking-[0.1em] border px-3 py-1.5 transition-colors disabled:opacity-50 ${
+                    tr.danger
+                      ? 'border-[#fecaca] text-[#991b1b] hover:bg-[#fef2f2]'
+                      : 'border-[var(--hairline-2)] hover:bg-[var(--surface-2)]'
+                  }`}>
+                  {tr.label}
+                </button>
+              ))}
+            </div>
+          </PermissionGate>
         </div>
       </div>
 

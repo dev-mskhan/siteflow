@@ -19,8 +19,8 @@ const logger = createLogger({ name: 'stripe-webhook-recovery-worker' });
 
 import { STRIPE_WEBHOOK_RECOVERY_QUEUE } from './billing.jobs.js';
 export { STRIPE_WEBHOOK_RECOVERY_QUEUE };
-export const STRIPE_WEBHOOK_RECOVERY_CRON = '* * * * *';
-export const STRIPE_WEBHOOK_RECOVERY_INTERVAL = '1 minute';
+export const STRIPE_WEBHOOK_RECOVERY_CRON = '*/5 * * * *';
+export const STRIPE_WEBHOOK_RECOVERY_INTERVAL = '5 minutes';
 export const STRIPE_WEBHOOK_RECOVERY_SCHEDULE_ID =
   'siteflow-stripe-webhook-inbox-recovery-v1';
 const MAX_SCAN_BATCHES_PER_RUN = 10;

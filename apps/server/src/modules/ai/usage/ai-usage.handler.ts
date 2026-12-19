@@ -68,7 +68,10 @@ export async function handleGetCurrentUsage(
       }),
     );
   } catch (err) {
-    if (err instanceof NoActiveSubscriptionError) {
+    if (
+      err instanceof NoActiveSubscriptionError ||
+      (err instanceof Error && (err as { code?: string }).code === 'NO_ACTIVE_SUBSCRIPTION')
+    ) {
       return reply.status(403).send({
         error: 'NO_ACTIVE_SUBSCRIPTION',
         message: err.message,
@@ -161,7 +164,10 @@ export async function handleGetUsageHistory(
       }),
     );
   } catch (err) {
-    if (err instanceof NoActiveSubscriptionError) {
+    if (
+      err instanceof NoActiveSubscriptionError ||
+      (err instanceof Error && (err as { code?: string }).code === 'NO_ACTIVE_SUBSCRIPTION')
+    ) {
       return reply.status(403).send({
         error: 'NO_ACTIVE_SUBSCRIPTION',
         message: err.message,

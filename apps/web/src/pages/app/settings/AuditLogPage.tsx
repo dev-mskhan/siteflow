@@ -6,9 +6,25 @@
 import React, { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useListAuditLogsQuery, AUDIT_ACTION_LABELS, type AuditLogDTO } from '../../../features/org/auditApi';
+import {
+  useListAuditLogsQuery,
+  formatAuditAction,
+  formatAuditActor,
+  formatAuditDetails,
+  getAuditCategory,
+  type AuditCategory,
+  type AuditLogDTO,
+} from '../../../features/org/auditApi';
 
 const LIMIT = 50;
+
+const CATEGORY_TABS: Array<{ id: AuditCategory; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'team', label: 'Team' },
+  { id: 'billing', label: 'Billing' },
+  { id: 'settings', label: 'Settings' },
+  { id: 'security', label: 'Security' },
+];
 
 function formatDateTime(iso: string): string {
   return new Intl.DateTimeFormat('en', {
@@ -20,12 +36,12 @@ function formatDateTime(iso: string): string {
 const ActionBadge: React.FC<{ action: string }> = ({ action }) => {
   const isError = action.includes('denied') || action.includes('failed');
   return (
-    <span className={`font-mono text-[9px] uppercase tracking-[0.12em] border px-1.5 py-0.5 ${
+    <span className={`inline-block w-fit font-mono text-[9px] uppercase tracking-[0.12em] border px-1.5 py-0.5 ${
       isError
         ? 'border-[#fecaca] bg-[#fef2f2] text-[#991b1b]'
         : 'border-[var(--hairline-2)] bg-[var(--surface-2)] text-[var(--muted)]'
     }`}>
-      {AUDIT_ACTION_LABELS[action] ?? action}
+      {formatAuditAction(action)}
     </span>
   );
 };
@@ -33,6 +49,7 @@ const ActionBadge: React.FC<{ action: string }> = ({ action }) => {
 export const AuditLogPage: React.FC = () => {
   const { orgId } = useParams<{ orgId: string }>();
   const [offset, setOffset] = useState(0);
+  const [category, setCategory] = useState<AuditCategory>('all');
 
   const { data, isLoading, isFetching } = useListAuditLogsQuery({
     orgId: orgId!,
@@ -41,19 +58,39 @@ export const AuditLogPage: React.FC = () => {
   });
 
   const logs = data?.logs ?? [];
+  const filteredLogs = category === 'all' ? logs : logs.filter((l) => getAuditCategory(l.action) === category);
   const hasNext = logs.length === LIMIT;
   const hasPrev = offset > 0;
 
   return (
-    <div className="max-w-3xl">
-      <p className="text-sm text-[var(--muted)] mb-6">
-        A tamper-evident record of all significant actions in this workspace.
-      </p>
+    <div className="max-w-4xl">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <p className="text-sm text-[var(--muted)]">
+          A tamper-evident record of all significant actions in this workspace.
+        </p>
+
+        <div className="flex border border-[var(--hairline-2)]">
+          {CATEGORY_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setCategory(tab.id)}
+              className={`px-3 py-1 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors ${
+                category === tab.id
+                  ? 'bg-[var(--ink)] text-white'
+                  : 'text-[var(--muted)] hover:bg-[var(--surface-2)]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="border border-[var(--hairline-2)]">
         {/* Table header */}
-        <div className="grid grid-cols-[1fr_1.2fr_1.2fr_0.8fr] gap-0 border-b border-[var(--hairline-2)] bg-[var(--surface-2)] px-4 py-2">
-          {['Time', 'Action', 'Resource', 'IP'].map((h) => (
+        <div className="grid grid-cols-[140px_140px_1.1fr_1.2fr_90px] gap-3 border-b border-[var(--hairline-2)] bg-[var(--surface-2)] px-4 py-2">
+          {['Time', 'Actor', 'Action', 'Details', 'IP'].map((h) => (
             <p key={h} className="font-mono text-[9px] uppercase tracking-[0.16em] text-[var(--muted)]">{h}</p>
           ))}
         </div>
@@ -64,15 +101,18 @@ export const AuditLogPage: React.FC = () => {
               <div key={i} className="h-12 animate-pulse bg-[var(--surface-2)] border-b border-[var(--hairline-2)]" />
             ))}
           </div>
-        ) : logs.length === 0 ? (
+        ) : filteredLogs.length === 0 ? (
           <div className="px-4 py-10 text-center text-sm text-[var(--muted)]">No audit records found.</div>
         ) : (
-          logs.map((log: AuditLogDTO) => (
-            <div key={log.id} className="grid grid-cols-[1fr_1.2fr_1.2fr_0.8fr] gap-0 items-center border-b border-[var(--hairline-2)] last:border-b-0 px-4 py-3">
+          filteredLogs.map((log: AuditLogDTO) => (
+            <div key={log.id} className="grid grid-cols-[140px_140px_1.1fr_1.2fr_90px] gap-3 items-center border-b border-[var(--hairline-2)] last:border-b-0 px-4 py-3">
               <p className="font-mono text-[10px] text-[var(--muted)]">{formatDateTime(log.createdAt)}</p>
+              <p className="text-xs text-[var(--ink)] truncate" title={log.actorEmail ?? undefined}>
+                {formatAuditActor(log)}
+              </p>
               <ActionBadge action={log.action} />
-              <p className="font-mono text-[10px] text-[var(--muted)] truncate">
-                {log.resourceType ?? '—'}{log.resourceId ? ` #${log.resourceId.slice(-6)}` : ''}
+              <p className="text-xs text-[var(--muted)] truncate" title={formatAuditDetails(log)}>
+                {formatAuditDetails(log)}
               </p>
               <p className="font-mono text-[10px] text-[var(--muted)] truncate">{log.ipAddress ?? '—'}</p>
             </div>

@@ -98,15 +98,15 @@ export const checkoutRoutes: FastifyPluginAsync = async (app) => {
         throw new NotFoundError('Organization not found');
       }
 
-      // Check for existing PAID subscription (block duplicate checkout)
-      // Trial users are allowed to checkout — paid subscription will supersede trial
+      // Check for existing active/past-due PAID subscription (block duplicate checkout).
+      // Canceled (terminated) subscriptions and trials are allowed to start a fresh subscription.
       const currentSubscription = await catalogRepository.findCurrentSubscription(organizationId);
       if (
         currentSubscription &&
         currentSubscription.currentPeriodEnd > new Date() &&
-        ['ACTIVE', 'CANCELED'].includes(currentSubscription.status)
+        ['ACTIVE', 'TRIALING', 'PAST_DUE'].includes(currentSubscription.status)
       ) {
-        throw new ConflictError('Organization already has a paid subscription for this period');
+        throw new ConflictError('Organization already has an active subscription for this period');
       }
       // Trial existence is OK — entitlement service will prioritize paid subscription over trial
 
@@ -157,6 +157,18 @@ export const checkoutRoutes: FastifyPluginAsync = async (app) => {
           stripeMode,
           providerCustomer.id,
         );
+      } else {
+        const existingStripeSubs = await stripeAdapter.listCustomerSubscriptions(
+          customer.stripeCustomerId,
+        );
+        const hasOpenStripeSub = existingStripeSubs.some((sub) =>
+          ['active', 'trialing', 'past_due', 'incomplete'].includes(sub.status),
+        );
+        if (hasOpenStripeSub) {
+          throw new ConflictError(
+            'Organization already has an active subscription on Stripe. Please update or manage it in the Customer Portal.',
+          );
+        }
       }
 
       const session = await stripeAdapter.createCheckoutSession(

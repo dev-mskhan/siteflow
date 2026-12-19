@@ -16,6 +16,11 @@ import type { ProjectDTO, CreateProjectInput, UpdateProjectInput, ProjectTransit
 
 interface ListProjectsResponse { projects: ProjectDTO[]; nextCursor: string | null }
 interface SingleProjectResponse { project: ProjectDTO }
+export interface ProjectMeResponse {
+  projectId: string;
+  membership: { id: string; role: string; status: string } | null;
+  permissions: string[];
+}
 
 export const projectApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
@@ -49,6 +54,15 @@ export const projectApi = baseApi.injectEndpoints({
       query: ({ orgId, projectId }) => `/organizations/${orgId}/projects/${projectId}`,
       transformResponse: (raw: { data: { project: ProjectDTO; _version: number } }) => raw.data,
       providesTags: (_result, _error, { projectId }) => [{ type: 'Project' as const, id: projectId }],
+    }),
+
+    // ── Get resolved project permissions & membership for current user ──────
+    getMyProjectContext: build.query<ProjectMeResponse, {
+      orgId: string; projectId: string;
+    }>({
+      query: ({ orgId, projectId }) => `/organizations/${orgId}/projects/${projectId}/me`,
+      transformResponse: (raw: { data: ProjectMeResponse }) => raw.data,
+      providesTags: (_result, _error, { projectId }) => [{ type: 'Project' as const, id: `${projectId}_ME` }],
     }),
 
     // ── Create ──────────────────────────────────────────────────────────────
@@ -101,6 +115,7 @@ export const projectApi = baseApi.injectEndpoints({
 export const {
   useListProjectsQuery,
   useGetProjectQuery,
+  useGetMyProjectContextQuery,
   useCreateProjectMutation,
   useUpdateProjectMutation,
   useTransitionProjectMutation,

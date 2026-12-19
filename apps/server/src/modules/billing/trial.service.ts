@@ -1,11 +1,15 @@
 // apps/server/src/modules/billing/trial.service.ts
 import { getDb } from '../../lib/db/index.js';
+import { normalizeEmail, isDisposableEmail } from '../../lib/email-normalizer.js';
 import type { TrialRepository } from './trial.repository.js';
 import { trialRepository } from './trial.repository.js';
 import type { AuditService } from '../audit/audit.service.js';
 import { auditService } from '../audit/audit.service.js';
 import type { TrialDTO } from '@siteflow/shared';
 import type { SaasTrial } from '@siteflow/database/schema';
+import { ForbiddenError } from '../auth/auth.errors.js';
+import { users } from '@siteflow/database/schema';
+import { eq } from 'drizzle-orm';
 
 export function toTrialDTO(trial: SaasTrial): TrialDTO {
   const now = new Date();
@@ -64,7 +68,7 @@ export class TrialService {
     tx?: any
   ): Promise<{ trial: TrialDTO; isNew: boolean }> {
     const db = tx ?? getDb();
-    const tier = 'Trial'; // Trial plan tier
+    const tier = 'Trial';
     const durationDays = params.durationDays ?? 14;
 
     try {
@@ -75,7 +79,34 @@ export class TrialService {
           return { trial: toTrialDTO(existing), isNew: false };
         }
 
-        // 2. Provision new trial with configurable duration
+        // 2. Get user email for eligibility check
+        const userRow = await tx
+          .select({ email: users.email })
+          .from(users)
+          .where(eq(users.id, params.actorUserId))
+          .limit(1);
+
+        if (!userRow[0]) {
+          throw new ForbiddenError('User not found');
+        }
+
+        const userEmail = userRow[0].email;
+        const normalized = normalizeEmail(userEmail);
+
+        // 3. Block disposable emails
+        if (isDisposableEmail(userEmail)) {
+          throw new ForbiddenError('Disposable email addresses are not eligible for free trials');
+        }
+
+        // 4. Check if email has already used a trial
+        const eligibility = await this.repo.findEligibilityByEmail(normalized, tx);
+        if (eligibility) {
+          throw new ForbiddenError(
+            'This email has already been used for a free trial. Please contact support if you need assistance.'
+          );
+        }
+
+        // 5. Provision new trial with configurable duration
         const now = new Date();
         const expiresAt = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
 
@@ -91,7 +122,21 @@ export class TrialService {
           tx,
         );
 
-        // 3. Atomically persist audit record
+        // 6. Record trial eligibility
+        await this.repo.createEligibilityRecord(
+          {
+            id: crypto.randomUUID(),
+            normalizedEmail: normalized,
+            hasUsedTrial: true,
+            firstTrialOrganizationId: params.organizationId,
+            firstTrialAt: now,
+            ipAddress: params.ipAddress ?? null,
+            userAgent: params.userAgent ?? null,
+          },
+          tx,
+        );
+
+        // 7. Atomically persist audit record
         await this.audit.log(
           {
             organizationId: params.organizationId,
@@ -103,6 +148,7 @@ export class TrialService {
               tier: created.tier,
               durationDays,
               expiresAt: created.expiresAt.toISOString(),
+              normalizedEmail: normalized,
             },
             ipAddress: params.ipAddress ?? null,
             userAgent: params.userAgent ?? null,
@@ -113,6 +159,11 @@ export class TrialService {
         return { trial: toTrialDTO(created), isNew: true };
       });
     } catch (err: any) {
+      // Re-throw ForbiddenError as-is
+      if (err instanceof ForbiddenError) {
+        throw err;
+      }
+
       // Concurrency race: if unique constraint on organizationId tripped, retrieve existing winner
       if (err?.code === '23505' || err?.message?.includes('saas_trials_org_unique_idx') || err?.constraint === 'saas_trials_org_unique_idx') {
         const existing = await this.repo.findByOrganizationId(params.organizationId);

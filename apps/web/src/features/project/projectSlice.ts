@@ -11,11 +11,14 @@ interface ProjectState {
   /**
    * Internal optimistic-lock version for the active project.
    * NOT present on ProjectDTO (server strips it) — tracked separately here.
-   * Source: MOCK_PROJECT_VERSIONS during mock phase;
-   *         will come from a dedicated /projects/:id?includeVersion=true
-   *         endpoint or be tracked from the last known mutation response.
    */
   activeProjectVersion: number;
+
+  /** Resolved project-level capability keys for the active project */
+  projectPermissions: string[];
+
+  /** Active project membership (if user is a direct project member) */
+  projectMembership: { id: string; role: string; status: string } | null;
 
   isProjectLoading: boolean;
 }
@@ -23,6 +26,8 @@ interface ProjectState {
 const initialState: ProjectState = {
   activeProject: null,
   activeProjectVersion: 1,
+  projectPermissions: [],
+  projectMembership: null,
   isProjectLoading: false,
 };
 
@@ -38,12 +43,24 @@ const projectSlice = createSlice({
       state.activeProjectVersion = action.payload.version;
       state.isProjectLoading = false;
     },
+    projectPermissionsLoaded: (
+      state,
+      action: PayloadAction<{
+        permissions: string[];
+        membership: { id: string; role: string; status: string } | null;
+      }>,
+    ) => {
+      state.projectPermissions = action.payload.permissions;
+      state.projectMembership = action.payload.membership;
+    },
     projectLoadingStarted: (state) => {
       state.isProjectLoading = true;
     },
     projectCleared: (state) => {
       state.activeProject = null;
       state.activeProjectVersion = 1;
+      state.projectPermissions = [];
+      state.projectMembership = null;
       state.isProjectLoading = false;
     },
     /** Called after a successful PATCH to bump the tracked version */
@@ -55,6 +72,7 @@ const projectSlice = createSlice({
 
 export const {
   projectLoaded,
+  projectPermissionsLoaded,
   projectLoadingStarted,
   projectCleared,
   projectVersionBumped,

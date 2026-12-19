@@ -315,6 +315,8 @@ function emitRunSucceeded(
     projectId: run.projectId,
     costUsd,
   });
+  // Support chat is interactive Q&A — don't spam in-app notifications on every reply.
+  if (run.agent === 'support') return;
   void notificationService.createNotification({
     organizationId: run.organizationId,
     recipientId: run.createdBy,
@@ -341,6 +343,7 @@ function emitRunFailed(
     projectId: run.projectId,
     error: errorMessage,
   });
+  if (run.agent === 'support') return;
   void notificationService.createNotification({
     organizationId: run.organizationId,
     recipientId: run.createdBy,

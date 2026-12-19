@@ -23,6 +23,7 @@ import { useBillingStatus } from '../../../hooks/useBillingStatus';
 import { UpgradeLock } from '../../../components/ui/UpgradeLock';
 import { useToast } from '../../../components/ui/Toast';
 import { toastErrorMessage } from '../../../lib/authErrors';
+import { FormattedAIMessage } from '../../../components/ai/FormattedAIMessage';
 
 const AGENTS = [
   { id: 'support', name: 'Support Chat', icon: HelpCircle, desc: 'Workspace navigation, setup & help' },
@@ -51,18 +52,26 @@ export const AIChatPage: React.FC = () => {
     paramAgent && AGENTS.some((a) => a.id === paramAgent) ? paramAgent : defaultAgent,
   );
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const activeConvRef = useRef<string | null>(null);
+  activeConvRef.current = activeConversationId;
+  const prevParamAgentRef = useRef<string | null>(paramAgent);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  const hasSpecialist = isFeatureAvailable('ai.specialistAgents');
+
   useEffect(() => {
-    if (paramAgent && AGENTS.some((a) => a.id === paramAgent)) {
-      setSelectedAgent(paramAgent);
-      setActiveConversationId(null);
-    } else if (!billingLoading && !paramAgent) {
-      setSelectedAgent(isFeatureAvailable('ai.specialistAgents') ? 'cost-financial' : 'support');
+    if (paramAgent !== prevParamAgentRef.current) {
+      prevParamAgentRef.current = paramAgent;
+      if (paramAgent && AGENTS.some((a) => a.id === paramAgent)) {
+        setSelectedAgent(paramAgent);
+        setActiveConversationId(null);
+      }
+    } else if (!billingLoading && !paramAgent && !activeConvRef.current) {
+      setSelectedAgent(hasSpecialist ? 'cost-financial' : 'support');
     }
-  }, [paramAgent, billingLoading, isFeatureAvailable]);
+  }, [paramAgent, billingLoading, hasSpecialist]);
 
   const { data: conversations } = useListConversationsQuery({ orgId: orgId! }, { skip: !orgId });
   const [createConversation] = useCreateConversationMutation();
@@ -75,6 +84,14 @@ export const AIChatPage: React.FC = () => {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  useEffect(() => {
+    if (!sending || !messages || messages.length === 0) return;
+    const last = messages[messages.length - 1];
+    if (last?.role === 'assistant') {
+      setSending(false);
+    }
+  }, [sending, messages]);
 
   useEffect(() => {
     if (sending && activeConversationId) {
@@ -93,9 +110,9 @@ export const AIChatPage: React.FC = () => {
   const agentAllowed = canUseAgent(selectedAgent);
 
   const handleSend = async () => {
-    if (!input.trim() || !orgId || !agentAllowed) return;
+    if (!input.trim() || !orgId || !agentAllowed || sending) return;
 
-    let convId = activeConversationId;
+    let convId = activeConvRef.current;
 
     if (!convId) {
       try {
@@ -105,6 +122,7 @@ export const AIChatPage: React.FC = () => {
           title: input.slice(0, 50),
         }).unwrap();
         convId = conv.id;
+        activeConvRef.current = convId;
         setActiveConversationId(convId);
       } catch (err) {
         toastErr('Cannot start chat', toastErrorMessage(err as never));
@@ -145,10 +163,20 @@ export const AIChatPage: React.FC = () => {
     <div className="flex h-full">
       {/* ── Left: conversation list ─────────────────────────────────────────── */}
       <div className="hidden w-64 shrink-0 flex-col border-r border-[var(--hairline-2)] bg-[var(--surface)] md:flex">
-        <div className="border-b border-[var(--hairline-2)] px-4 py-3">
+        <div className="flex items-center justify-between border-b border-[var(--hairline-2)] px-4 py-3">
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--muted)]">
             Conversations
           </p>
+          <button
+            type="button"
+            onClick={() => {
+              activeConvRef.current = null;
+              setActiveConversationId(null);
+            }}
+            className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink)] hover:underline"
+          >
+            + New chat
+          </button>
         </div>
         <div className="flex-1 overflow-y-auto">
           {conversations && conversations.length > 0 ? (
@@ -273,9 +301,7 @@ export const AIChatPage: React.FC = () => {
                             </span>
                           </div>
                         )}
-                        <p className="whitespace-pre-wrap text-sm leading-6 text-[var(--ink)]">
-                          {msg.content}
-                        </p>
+                        <FormattedAIMessage content={msg.content} />
                         <p className="mt-2 font-mono text-[9px] text-[var(--muted)]">
                           {formatTime(msg.createdAt)}
                         </p>
@@ -327,7 +353,12 @@ export const AIChatPage: React.FC = () => {
                   value={input}
                   disabled={sending}
                   onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      void handleSend();
+                    }
+                  }}
                   placeholder={`Ask ${activeAgent?.name ?? 'AI'}...`}
                   className="flex-1 border border-[var(--hairline-2)] bg-[var(--surface)] px-4 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--ink)] focus:outline-none disabled:opacity-50"
                 />

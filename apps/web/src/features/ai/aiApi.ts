@@ -111,7 +111,10 @@ export const aiApi = baseApi.injectEndpoints({
     // ── Conversations ───────────────────────────────────────────────────────
     listConversations: builder.query<AIConversation[], { orgId: string }>({
       query: ({ orgId }) => `/organizations/${orgId}/ai/conversations`,
-      transformResponse: (resp: ApiResponse<AIConversation[]>) => unwrap(resp),
+      transformResponse: (resp: ApiResponse<AIConversation[] | { data: AIConversation[] }>) => {
+        const data = unwrap(resp);
+        return Array.isArray(data) ? data : (data?.data ?? []);
+      },
       providesTags: ['AgentRun'],
     }),
 
@@ -124,14 +127,20 @@ export const aiApi = baseApi.injectEndpoints({
         method: 'POST',
         body,
       }),
-      transformResponse: (resp: ApiResponse<AIConversation>) => unwrap(resp),
+      transformResponse: (resp: ApiResponse<AIConversation | { conversation: AIConversation }>) => {
+        const data = unwrap(resp);
+        return 'conversation' in data ? data.conversation : data;
+      },
       invalidatesTags: ['AgentRun'],
     }),
 
     getConversation: builder.query<AIConversation, { orgId: string; conversationId: string }>({
       query: ({ orgId, conversationId }) =>
         `/organizations/${orgId}/ai/conversations/${conversationId}`,
-      transformResponse: (resp: ApiResponse<AIConversation>) => unwrap(resp),
+      transformResponse: (resp: ApiResponse<AIConversation | { conversation: AIConversation }>) => {
+        const data = unwrap(resp);
+        return 'conversation' in data ? data.conversation : data;
+      },
       providesTags: ['AgentRun'],
     }),
 
@@ -139,7 +148,10 @@ export const aiApi = baseApi.injectEndpoints({
     listMessages: builder.query<AIMessage[], { orgId: string; conversationId: string }>({
       query: ({ orgId, conversationId }) =>
         `/organizations/${orgId}/ai/conversations/${conversationId}/messages`,
-      transformResponse: (resp: ApiResponse<AIMessage[]>) => unwrap(resp),
+      transformResponse: (resp: ApiResponse<AIMessage[] | { data: AIMessage[] }>) => {
+        const data = unwrap(resp);
+        return Array.isArray(data) ? data : (data?.data ?? []);
+      },
       providesTags: ['AgentRun'],
     }),
 
@@ -165,7 +177,10 @@ export const aiApi = baseApi.injectEndpoints({
         url: `/organizations/${orgId}/ai/runs`,
         params,
       }),
-      transformResponse: (resp: ApiResponse<AIRun[]>) => unwrap(resp),
+      transformResponse: (resp: ApiResponse<AIRun[] | { runs: AIRun[]; nextCursor?: string | null }>) => {
+        const data = unwrap(resp);
+        return Array.isArray(data) ? data : (data?.runs ?? []);
+      },
       providesTags: ['AgentRun'],
     }),
 

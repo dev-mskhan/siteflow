@@ -1,16 +1,25 @@
 // apps/server/src/modules/audit/audit.service.ts
 import { trace } from '@opentelemetry/api';
 import { withSpan } from '@siteflow/observability/server';
-import { AuditRepository } from './audit.repository.js';
+import { AuditRepository, type AuditLogWithActor } from './audit.repository.js';
 import type { AuditLog, NewAuditLog, AuditLogDTO } from './audit.types.js';
 
 const tracer = trace.getTracer('audit-service');
 
-export function toAuditLogDTO(log: AuditLog): AuditLogDTO {
+export function toAuditLogDTO(entry: AuditLog | AuditLogWithActor): AuditLogDTO {
+  const isWithActor = 'log' in entry;
+  const log = isWithActor ? entry.log : entry;
+  const actorName = isWithActor
+    ? [entry.actorFirstName, entry.actorLastName].filter(Boolean).join(' ') || null
+    : null;
+  const actorEmail = isWithActor ? entry.actorEmail : null;
+
   return {
     id: log.id,
     organizationId: log.organizationId,
     actorUserId: log.actorUserId,
+    actorName,
+    actorEmail,
     action: log.action,
     resourceType: log.resourceType,
     resourceId: log.resourceId,

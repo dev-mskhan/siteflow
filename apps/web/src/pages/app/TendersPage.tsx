@@ -15,6 +15,7 @@ import {
   useTransitionTenderMutation,
 } from '../../features/project/preconstructionApi';
 import { InlineAlert } from '../../components/ui/InlineAlert';
+import { PermissionGate } from '../../components/guards/PermissionGate';
 import { useToast } from '../../components/ui/Toast';
 import { getServerError, isInlineError, isToastError, toastErrorMessage } from '../../lib/authErrors';
 import { inputCls } from '../../components/ui/FormField';
@@ -110,10 +111,12 @@ export const TendersPage: React.FC = () => {
             {tenders.length} tender opportunit{tenders.length !== 1 ? 'ies' : 'y'}
           </p>
         </div>
-        <button type="button" onClick={() => setShowCreate((v) => !v)}
-          className="inline-flex items-center gap-2 min-h-9 bg-[var(--ink)] px-4 text-sm font-medium text-white transition-transform hover:-translate-y-0.5 active:translate-y-0">
-          <Plus className="h-4 w-4" strokeWidth={2} /> New tender
-        </button>
+        <PermissionGate require="project:write:any">
+          <button type="button" onClick={() => setShowCreate((v) => !v)}
+            className="inline-flex items-center gap-2 min-h-9 bg-[var(--ink)] px-4 text-sm font-medium text-white transition-transform hover:-translate-y-0.5 active:translate-y-0">
+            <Plus className="h-4 w-4" strokeWidth={2} /> New tender
+          </button>
+        </PermissionGate>
       </div>
 
       {showCreate && (
@@ -199,13 +202,15 @@ export const TendersPage: React.FC = () => {
                 {new Date(t.submissionDeadline).toLocaleDateString('en', { day: 'numeric', month: 'short' })}
               </p>
               <div className="flex gap-1 flex-wrap">
-                {NEXT_TRANSITIONS[t.status].map((tr) => (
-                  <button key={tr.status} type="button" disabled={transitioning}
-                    onClick={(e) => onTransition(t.id, tr.status, t.version, e)}
-                    className={`font-mono text-[8px] uppercase tracking-[0.1em] border px-1.5 py-0.5 transition-colors disabled:opacity-50 ${tr.danger ? 'border-[#fecaca] text-[#991b1b] hover:bg-[#fef2f2]' : 'border-[var(--hairline-2)] hover:bg-[var(--surface-2)]'}`}>
-                    {tr.label}
-                  </button>
-                ))}
+                <PermissionGate require="project:write:any">
+                  {NEXT_TRANSITIONS[t.status].map((tr) => (
+                    <button key={tr.status} type="button" disabled={transitioning}
+                      onClick={(e) => onTransition(t.id, tr.status, t.version, e)}
+                      className={`font-mono text-[8px] uppercase tracking-[0.1em] border px-1.5 py-0.5 transition-colors disabled:opacity-50 ${tr.danger ? 'border-[#fecaca] text-[#991b1b] hover:bg-[#fef2f2]' : 'border-[var(--hairline-2)] hover:bg-[var(--surface-2)]'}`}>
+                      {tr.label}
+                    </button>
+                  ))}
+                </PermissionGate>
               </div>
               <Link to={`/org/${orgId}/tenders/${t.id}`} aria-label={`View ${t.title}`}
                 className="p-1.5 text-[var(--muted)] hover:text-[var(--ink)] transition-colors">

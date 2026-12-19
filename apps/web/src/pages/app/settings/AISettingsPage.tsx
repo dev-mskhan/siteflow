@@ -15,14 +15,14 @@ import { useListRunsQuery } from '../../../features/ai/aiApi';
 export const AISettingsPage: React.FC = () => {
   const { orgId } = useParams<{ orgId: string }>();
 
-  const { data: recentRuns } = useListRunsQuery({ orgId: orgId!, limit: 5 }, { skip: !orgId });
+  const { data: recentRunsData } = useListRunsQuery({ orgId: orgId!, limit: 5 }, { skip: !orgId });
+  const recentRuns = Array.isArray(recentRunsData) ? recentRunsData : [];
 
-  const succeeded = recentRuns?.filter((r) => r.status === 'SUCCEEDED').length ?? 0;
-  const failed = recentRuns?.filter((r) => r.status === 'FAILED').length ?? 0;
-  const pending =
-    recentRuns?.filter(
-      (r) => r.status === 'QUEUED' || r.status === 'RUNNING' || r.status === 'AWAITING_APPROVAL',
-    ).length ?? 0;
+  const succeeded = recentRuns.filter((r) => r.status === 'SUCCEEDED').length;
+  const failed = recentRuns.filter((r) => r.status === 'FAILED').length;
+  const pending = recentRuns.filter(
+    (r) => r.status === 'QUEUED' || r.status === 'RUNNING' || r.status === 'AWAITING_APPROVAL',
+  ).length;
 
   return (
     <div className="max-w-2xl space-y-8">

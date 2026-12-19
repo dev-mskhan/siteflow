@@ -126,9 +126,19 @@ export const BillingPage: React.FC = () => {
   const stateSummary = (): string => {
     if (!billing) return '';
     const { trial, subscription } = billing;
-    if (state === 'active' && subscription) return `${subscription.planName} plan — active`;
+    if (state === 'active' && subscription) {
+      return subscription.cancelAtPeriodEnd
+        ? `${subscription.planName} plan — scheduled to cancel (access active until period end)`
+        : `${subscription.planName} plan — active`;
+    }
     if (state === 'past_due' && subscription) return `${subscription.planName} plan — payment past due`;
-    if (state === 'canceled' && subscription) return `${subscription.planName} plan — canceled`;
+    if (state === 'canceled' && subscription) {
+      const hasPaidTime =
+        subscription.currentPeriodEnd && new Date(subscription.currentPeriodEnd) > new Date();
+      return hasPaidTime
+        ? `${subscription.planName} plan — canceled (paid access active until period end)`
+        : `${subscription.planName} plan — canceled`;
+    }
     if (state === 'trial' && trial) return `Professional trial — ${trial.daysRemaining} day${trial.daysRemaining !== 1 ? 's' : ''} remaining`;
     if (state === 'trial_grace' && trial) return `Trial ended · ${trial.gracePeriodRemainingDays} grace day${trial.gracePeriodRemainingDays !== 1 ? 's' : ''} left`;
     if (state === 'trial_expired') return 'Trial expired — subscribe to continue';

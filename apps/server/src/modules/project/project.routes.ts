@@ -3,6 +3,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import { authenticate } from '../auth/auth.middleware.js';
 import { organizationContext, requirePermission } from '../rbac/permission.middleware.js';
 import { projectContext, requireProjectPermission } from './core/project.middleware.js';
+import { projectPolicy } from './core/project.policy.js';
+import { createSuccessResponse } from '../../shared/response.js';
 import { requirePlanFeature } from '../billing/feature-gate.middleware.js';
 import {
   handleCreateProject,
@@ -402,6 +404,27 @@ export const projectRoutes: FastifyPluginAsync = async (fastify) => {
         preHandler: [requireProjectPermission('project:read')],
       },
       handleGetProject,
+    );
+
+    projectScoped.get(
+      '/:organizationId/projects/:projectId/me',
+      {
+        schema: {
+          tags: ['Projects'],
+          summary: 'Get resolved project membership & capabilities for current user',
+        },
+        preHandler: [requireProjectPermission('project:read')],
+      },
+      async (request, reply) => {
+        const ctx = request.projectCtx!;
+        return reply.status(200).send(
+          createSuccessResponse({
+            projectId: ctx.projectId,
+            membership: ctx.projectMembership,
+            permissions: projectPolicy.listCapabilities(ctx),
+          }),
+        );
+      },
     );
 
     projectScoped.patch(

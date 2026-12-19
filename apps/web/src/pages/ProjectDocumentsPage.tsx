@@ -65,7 +65,7 @@ export const ProjectDocumentsPage: React.FC = () => {
   const { orgId, projectId } = useParams<{ orgId: string; projectId: string }>();
   const navigate = useNavigate();
   const { success: toastOk, error: toastErr } = useToast();
-  const canUpload = usePermission('document:upload');
+  const canUpload = usePermission('project.document.upload');
   const canManage = usePermission('project.document.manage');
 
   const [catFilter, setCatFilter] = useState<typeof CATEGORY_FILTERS[number]>('ALL');

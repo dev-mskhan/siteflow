@@ -83,17 +83,16 @@ const NotificationPreferencesPage = lazy(() =>
     default: m.NotificationPreferencesPage,
   })),
 );
-const AISettingsPage = lazy(() =>
-  import('../pages/app/settings/AISettingsPage').then((m) => ({
-    default: m.AISettingsPage,
-  })),
-);
 
 // ── Project pages ─────────────────────────────────────────────────────────────
 const ProjectListPage = lazy(() =>
   import('../pages/app/ProjectListPage').then((m) => ({ default: m.ProjectListPage })),
 );
 import { ProjectShell } from '../pages/app/project/ProjectShell';
+import { PlanningShell } from '../pages/app/project/PlanningShell';
+import { FieldOpsShell } from '../pages/app/project/FieldOpsShell';
+import { RecordsShell } from '../pages/app/project/RecordsShell';
+import { PlanGate } from '../components/guards/PlanGate';
 const ProjectOverviewPage = lazy(() =>
   import('../pages/app/project/ProjectOverviewPage').then((m) => ({
     default: m.ProjectOverviewPage,
@@ -557,38 +556,61 @@ export const router = createBrowserRouter([
         element: <ProjectShell />,
         children: [
           { index: true, element: <ProjectOverviewPage /> },
-          { path: 'phases', element: <ProjectPhasesPage /> },
-          { path: 'cost-codes', element: <ProjectCostCodesPage /> },
-          { path: 'budget', element: <ProjectBudgetPage /> },
-          { path: 'team', element: <ProjectTeamPage /> },
-          { path: 'field-logs', element: <ProjectFieldLogsPage /> },
-          { path: 'field-logs/:logId', element: <ProjectFieldLogDetailPage /> },
-          { path: 'issues', element: <ProjectIssuesPage /> },
-          { path: 'issues/:issueId', element: <ProjectIssueDetailPage /> },
-          { path: 'tasks', element: <ProjectTasksPage /> },
-          { path: 'tasks/:taskId', element: <ProjectTaskDetailPage /> },
-          { path: 'baselines', element: <ProjectBaselinesPage /> },
-          { path: 'calendar', element: <ProjectCalendarPage /> },
-          { path: 'subcontractors', element: <ProjectSubcontractorsPage /> },
+          // 1. Planning
+          {
+            element: <PlanningShell />,
+            children: [
+              { path: 'phases', element: <ProjectPhasesPage /> },
+              { path: 'cost-codes', element: <ProjectCostCodesPage /> },
+              { path: 'budget', element: <ProjectBudgetPage /> },
+              { path: 'tasks', element: <ProjectTasksPage /> },
+              { path: 'tasks/:taskId', element: <ProjectTaskDetailPage /> },
+              { path: 'baselines', element: <ProjectBaselinesPage /> },
+              { path: 'calendar', element: <ProjectCalendarPage /> },
+              { path: 'schedule-history', element: <ProjectScheduleHistoryPage /> },
+            ],
+          },
+          // 2. Field operations
+          {
+            element: <FieldOpsShell />,
+            children: [
+              { path: 'team', element: <ProjectTeamPage /> },
+              { path: 'field-logs', element: <ProjectFieldLogsPage /> },
+              { path: 'field-logs/:logId', element: <ProjectFieldLogDetailPage /> },
+              { path: 'issues', element: <ProjectIssuesPage /> },
+              { path: 'issues/:issueId', element: <ProjectIssueDetailPage /> },
+              { path: 'subcontractors', element: <ProjectSubcontractorsPage /> },
+              { path: 'safety', element: <ProjectSafetyPage /> },
+              { path: 'quality', element: <ProjectQualityPage /> },
+              { path: 'rfis', element: <ProjectRFIsPage /> },
+              { path: 'rfis/:rfiId', element: <ProjectRFIsPage /> },
+              { path: 'submittals', element: <ProjectSubmittalsPage /> },
+              { path: 'submittals/:submittalId', element: <ProjectSubmittalsPage /> },
+            ],
+          },
+          // 3. Commercial
           {
             path: 'commercial',
             element: <CommercialShell />,
             children: [
-              { path: 'change-orders', element: <ChangeOrdersPage /> },
-              { path: 'sov', element: <SOVPage /> },
-              { path: 'payment-applications', element: <PaymentApplicationsPage /> },
-              { path: 'invoices', element: <InvoicesPage /> },
-              { path: 'payments', element: <PaymentsPage /> },
-              { path: 'retainage', element: <RetainagePage /> },
+              { index: true, element: <Navigate to="change-orders" replace /> },
+              { path: 'change-orders', element: <PlanGate require="changeOrders"><ChangeOrdersPage /></PlanGate> },
+              { path: 'sov', element: <PlanGate require="aiaPaymentApps"><SOVPage /></PlanGate> },
+              { path: 'payment-applications', element: <PlanGate require="aiaPaymentApps"><PaymentApplicationsPage /></PlanGate> },
+              { path: 'invoices', element: <PlanGate require="aiaPaymentApps"><InvoicesPage /></PlanGate> },
+              { path: 'payments', element: <PlanGate require="aiaPaymentApps"><PaymentsPage /></PlanGate> },
+              { path: 'retainage', element: <PlanGate require="subcontractorMgmt"><RetainagePage /></PlanGate> },
               { path: 'cost-transactions', element: <CostTransactionsPage /> },
               { path: 'commercial-summary', element: <CommercialSummaryPage /> },
               { path: 'financial-summary', element: <FinancialSummaryPage /> },
             ],
           },
+          // 4. Pre-construction
           {
             path: 'preconstruction',
             element: <PreconstructionShell />,
             children: [
+              { index: true, element: <Navigate to="proposals" replace /> },
               { path: 'proposals', element: <ProposalsPage /> },
               { path: 'proposals/:proposalId', element: <ProposalDetailPage /> },
               { path: 'estimates', element: <EstimatesPage /> },
@@ -598,35 +620,38 @@ export const router = createBrowserRouter([
               { path: 'pricing', element: <PricingPage /> },
             ],
           },
+          // 5. Procurement (includes /inventory under the same shell)
           {
-            path: 'procurement',
             element: <ProcurementShell />,
             children: [
-              { path: 'requests', element: <MaterialRequestsPage /> },
-              { path: 'quotes', element: <QuotesPage /> },
-              { path: 'orders', element: <PurchaseOrdersPage /> },
-              { path: 'approvals', element: <ApprovalsPage /> },
-              { path: 'deliveries', element: <DeliveriesPage /> },
-              { path: 'committed', element: <CommittedCostsPage /> },
+              {
+                path: 'procurement',
+                children: [
+                  { index: true, element: <Navigate to="requests" replace /> },
+                  { path: 'requests', element: <MaterialRequestsPage /> },
+                  { path: 'quotes', element: <QuotesPage /> },
+                  { path: 'orders', element: <PurchaseOrdersPage /> },
+                  { path: 'approvals', element: <ApprovalsPage /> },
+                  { path: 'deliveries', element: <DeliveriesPage /> },
+                  { path: 'committed', element: <CommittedCostsPage /> },
+                ],
+              },
+              { path: 'inventory', element: <InventoryLedgerPage /> },
             ],
           },
-          { path: 'inventory', element: <InventoryLedgerPage /> },
-          { path: 'settings', element: <ProjectSettingsPage /> },
-          { path: 'audit', element: <ProjectAuditPage /> },
+          // 6. Records & controls
+          {
+            element: <RecordsShell />,
+            children: [
+              { path: 'documents', element: <ProjectDocumentsPage /> },
+              { path: 'compliance', element: <ProjectCompliancePage /> },
+              { path: 'audit', element: <ProjectAuditPage /> },
+              { path: 'settings', element: <ProjectSettingsPage /> },
+            ],
+          },
+          // 7. AI Assistant
           { path: 'ai', element: <ProjectAIChatPage /> },
-          { path: 'schedule-history', element: <ProjectScheduleHistoryPage /> },
-          // Group 9 — Documents
-          { path: 'documents', element: <ProjectDocumentsPage /> },
-          // Group 10 — HSE
-          { path: 'safety', element: <ProjectSafetyPage /> },
-          { path: 'quality', element: <ProjectQualityPage /> },
-          { path: 'compliance', element: <ProjectCompliancePage /> },
-          // Group 11 — RFI / Submittals
-          { path: 'rfis', element: <ProjectRFIsPage /> },
-          { path: 'rfis/:rfiId', element: <ProjectRFIsPage /> },
-          { path: 'submittals', element: <ProjectSubmittalsPage /> },
-          { path: 'submittals/:submittalId', element: <ProjectSubmittalsPage /> },
-          // Group 12 — Reports
+          // 8. Reports
           {
             path: 'reports',
             element: <ProjectReportsShell />,
@@ -637,7 +662,7 @@ export const router = createBrowserRouter([
               { path: 'cost', element: <ProjectCostReportPage /> },
               { path: 'procurement', element: <ProjectProcurementReportPage /> },
               { path: 'subcontractor', element: <ProjectSubcontractorReportPage /> },
-              { path: 'executive', element: <ProjectExecutiveReportPage /> },
+              { path: 'executive', element: <PlanGate require="advancedReporting"><ProjectExecutiveReportPage /></PlanGate> },
             ],
           },
         ],
@@ -655,7 +680,6 @@ export const router = createBrowserRouter([
           { path: 'billing', element: <RequirePermission require="billing:read"><BillingPage /></RequirePermission> },
           { path: 'exports', element: <RequirePermission require="settings:read"><ExportsPage /></RequirePermission> },
           { path: 'notifications', element: <RequirePermission require="settings:read"><NotificationPreferencesPage /></RequirePermission> },
-          { path: 'ai', element: <RequirePermission require="settings:read"><AISettingsPage /></RequirePermission> },
         ],
       },
     ],

@@ -26,11 +26,12 @@ const Tab: React.FC<{ to: string; label: string; end?: boolean }> = ({ to, label
 
 export const ProcurementShell: React.FC = () => {
   const { orgId, projectId } = useParams<{ orgId: string; projectId: string }>();
-  const base = `/org/${orgId}/projects/${projectId}/procurement`;
+  const projectBase = `/org/${orgId}/projects/${projectId}`;
+  const base = `${projectBase}/procurement`;
 
   return (
     <div className="flex flex-col min-h-0">
-      <div className="border-b border-[var(--hairline-2)] bg-[var(--paper)] px-6 sm:px-8">
+      <div className="border-b border-[var(--hairline-2)] bg-[var(--surface-2)] px-6 sm:px-8">
         <nav className="flex overflow-x-auto gap-0 -mb-px">
           <Tab to={`${base}/requests`} label="Requests" />
           <Tab to={`${base}/quotes`} label="Quotes" />
@@ -38,6 +39,7 @@ export const ProcurementShell: React.FC = () => {
           <Tab to={`${base}/approvals`} label="Approvals" />
           <Tab to={`${base}/deliveries`} label="Deliveries" />
           <Tab to={`${base}/committed`} label="Committed" />
+          <Tab to={`${projectBase}/inventory`} label="Inventory" />
         </nav>
       </div>
       <div className="flex-1 overflow-auto">

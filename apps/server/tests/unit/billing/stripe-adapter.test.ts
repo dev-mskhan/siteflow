@@ -83,6 +83,9 @@ function createClient() {
       },
     },
     subscriptions: {
+      list: vi
+        .fn<StripeSdkClient['subscriptions']['list']>()
+        .mockResolvedValue({ data: [] }),
       retrieve: vi
         .fn<StripeSdkClient['subscriptions']['retrieve']>()
         .mockResolvedValue({
@@ -283,7 +286,7 @@ describe('StripeAdapter', () => {
     expect(clientFactory).toHaveBeenCalledTimes(1);
   });
 
-  it('fails closed before Portal session creation unless the active configuration allows only payment methods and invoices', async () => {
+  it('allows self-serve portal upgrades/downgrades, customer updates, and cancellation while enforcing active payment/invoice features', async () => {
     const { client } = createClient();
     const adapter = new StripeAdapter(testEnvironment, () => client);
     const params: Stripe.BillingPortal.SessionCreateParams = {
@@ -294,9 +297,10 @@ describe('StripeAdapter', () => {
 
     await adapter.createPortalSession(params);
     expect(client.billingPortal.sessions.create).toHaveBeenCalledWith(params);
+
     const restrictedConfiguration =
       await client.billingPortal.configurations.retrieve('bpc_test_1');
-    vi.mocked(client.billingPortal.configurations.retrieve).mockResolvedValue({
+    vi.mocked(client.billingPortal.configurations.retrieve).mockResolvedValueOnce({
       ...restrictedConfiguration,
       features: {
         ...restrictedConfiguration.features,
@@ -306,13 +310,11 @@ describe('StripeAdapter', () => {
         },
       },
     });
-    await expect(adapter.createPortalSession(params)).rejects.toMatchObject({
-      code: 'STRIPE_CONFIGURATION_ERROR',
-    });
-    expect(client.billingPortal.sessions.create).toHaveBeenCalledTimes(1);
+    await expect(adapter.createPortalSession(params)).resolves.toBeDefined();
+    expect(client.billingPortal.sessions.create).toHaveBeenCalledTimes(2);
   });
 
-  it('rejects cancellation, customer updates, disabled payment/invoice features, and unknown Portal features', async () => {
+  it('allows customer updates and cancellation, while rejecting disabled payment/invoice and unknown Portal features', async () => {
     const { client } = createClient();
     const adapter = new StripeAdapter(testEnvironment, () => client);
     const params: Stripe.BillingPortal.SessionCreateParams = {
@@ -323,6 +325,20 @@ describe('StripeAdapter', () => {
     const configuration =
       await client.billingPortal.configurations.retrieve('bpc_test_1');
     const safeFeatures = configuration.features;
+
+    // Self-serve customer_update & subscription_cancel are allowed
+    vi.mocked(client.billingPortal.configurations.retrieve).mockResolvedValueOnce({
+      ...configuration,
+      features: {
+        ...safeFeatures,
+        customer_update: { ...safeFeatures.customer_update, enabled: true },
+        subscription_cancel: { ...safeFeatures.subscription_cancel, enabled: true },
+      },
+    });
+    await expect(adapter.createPortalSession(params)).resolves.toBeDefined();
+    expect(client.billingPortal.sessions.create).toHaveBeenCalledTimes(1);
+    vi.mocked(client.billingPortal.sessions.create).mockClear();
+
     const unsafeFeatureSets: Array<{
       features: StripePortalConfigurationSnapshot['features'];
     }> = [
@@ -336,21 +352,6 @@ describe('StripeAdapter', () => {
         features: {
           ...safeFeatures,
           invoice_history: { enabled: false },
-        },
-      },
-      {
-        features: {
-          ...safeFeatures,
-          customer_update: { ...safeFeatures.customer_update, enabled: true },
-        },
-      },
-      {
-        features: {
-          ...safeFeatures,
-          subscription_cancel: {
-            ...safeFeatures.subscription_cancel,
-            enabled: true,
-          },
         },
       },
       {

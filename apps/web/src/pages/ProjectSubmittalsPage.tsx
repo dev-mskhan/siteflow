@@ -5,7 +5,7 @@
  */
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Plus, FileStack, ChevronDown, ChevronRight } from 'lucide-react';
+import { Plus, FileStack, ChevronDown, ChevronRight, ArrowLeft } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { useListSubmittalsQuery, useCreateSubmittalMutation, useTransitionSubmittalMutation, useListSubmittalRevisionsQuery } from '../features/project/rfiApi';
 import { usePermission } from '../hooks/usePermission';
@@ -56,7 +56,7 @@ const RevisionsPanel: React.FC<{ orgId: string; projectId: string; submittalId: 
 };
 
 export const ProjectSubmittalsPage: React.FC = () => {
-  const { orgId, projectId } = useParams<{ orgId: string; projectId: string }>();
+  const { orgId, projectId, submittalId } = useParams<{ orgId: string; projectId: string; submittalId?: string }>();
   const navigate = useNavigate();
   const { success: toastOk, error: toastErr } = useToast();
   const canCreate = usePermission('project.submittal.create');
@@ -106,6 +106,111 @@ export const ProjectSubmittalsPage: React.FC = () => {
 
   const submittals = data?.data ?? [];
   const rows = filter === 'ALL' ? submittals : submittals.filter((s) => s.status === filter);
+  const selectedSub = submittalId ? submittals.find((s) => s.id === submittalId) : undefined;
+
+  if (submittalId) {
+    return (
+      <div className="p-6 sm:p-8 max-w-3xl space-y-6">
+        <button
+          type="button"
+          onClick={() => navigate(`/org/${orgId}/projects/${projectId}/submittals`)}
+          className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--muted)] hover:text-[var(--ink)] transition-colors"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2} /> Back to Submittals
+        </button>
+
+        {isLoading ? (
+          <div className="h-40 animate-pulse bg-[var(--surface-2)] border border-[var(--hairline-2)]" />
+        ) : !selectedSub ? (
+          <div className="border border-[var(--hairline-2)] bg-[var(--paper)] p-8 text-center text-sm text-[var(--muted)]">
+            Submittal not found.
+          </div>
+        ) : (
+          <div className="border border-[var(--hairline-2)] bg-[var(--paper)] p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--hairline-2)] pb-4">
+              <div>
+                <div className="flex items-center gap-2.5 mb-1">
+                  <span className="font-mono text-[10px] text-[var(--muted)]">{selectedSub.submittalNumber}</span>
+                  <span className="font-mono text-[10px] text-[var(--muted)]">Rev.{selectedSub.revisionNumber}</span>
+                  <span className={`font-mono text-[9px] uppercase border px-1.5 py-0.5 ${STATUS_BADGE[selectedSub.status]}`}>
+                    {selectedSub.status.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                <h2 className="text-lg font-medium tracking-[-0.03em]">{selectedSub.title}</h2>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {selectedSub.status === 'DRAFT' && canCreate && (
+                  <button onClick={() => doTransition(selectedSub.id, 'submit')} disabled={transitioning} className="min-h-8 border border-[var(--ink)] bg-[var(--ink)] text-white px-3 text-xs font-medium disabled:opacity-50">
+                    Submit
+                  </button>
+                )}
+                {selectedSub.status === 'SUBMITTED' && canReview && (
+                  <button onClick={() => { setReviewingId(selectedSub.id); setReviewResponse('APPROVED'); setReviewNotes(''); }} className="min-h-8 border border-[#fde68a] bg-[#fffbeb] text-[#92400e] px-3 text-xs font-medium">
+                    Review
+                  </button>
+                )}
+                {selectedSub.status === 'REVISE_AND_RESUBMIT' && canCreate && (
+                  <button onClick={() => doTransition(selectedSub.id, 'resubmit')} disabled={transitioning} className="min-h-8 border border-[#bfdbfe] bg-[#eff6ff] text-[#1e40af] px-3 text-xs font-medium disabled:opacity-50">
+                    Resubmit
+                  </button>
+                )}
+                {!['CLOSED', 'CANCELLED'].includes(selectedSub.status) && canManage && (
+                  <button onClick={() => doTransition(selectedSub.id, 'close')} disabled={transitioning} className="min-h-8 border border-[var(--hairline-2)] text-[var(--muted)] px-3 text-xs font-medium hover:text-[var(--ink)] disabled:opacity-50">
+                    Close
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
+              <div>
+                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--muted)]">Spec reference</p>
+                <p className="mt-1 font-mono text-[11px] text-[var(--ink)]">{selectedSub.specReference ?? '—'}</p>
+              </div>
+              <div>
+                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--muted)]">Discipline</p>
+                <p className="mt-1 font-medium text-[var(--ink)]">{selectedSub.discipline ?? '—'}</p>
+              </div>
+              <div>
+                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--muted)]">Due date</p>
+                <p className="mt-1 font-mono text-[11px] text-[var(--ink)]">{selectedSub.dueDate ?? '—'}</p>
+              </div>
+            </div>
+
+            {reviewingId === selectedSub.id && (
+              <div className="border-t border-[var(--hairline-2)] pt-4 space-y-3">
+                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--muted)]">Record review</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--muted)] mb-1">Decision</label>
+                    <select value={reviewResponse} onChange={(e) => setReviewResponse(e.target.value as SubmittalReviewResponse)} className={inputCls()}>
+                      <option value="APPROVED">Approved</option>
+                      <option value="APPROVED_AS_NOTED">Approved as noted</option>
+                      <option value="REVISE_AND_RESUBMIT">Revise & resubmit</option>
+                      <option value="REJECTED">Rejected</option>
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--muted)] mb-1">Notes</label>
+                    <input value={reviewNotes} onChange={(e) => setReviewNotes(e.target.value)} placeholder="Optional review notes" className={inputCls()} />
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={() => doReview(selectedSub.id)} disabled={transitioning} className="font-mono text-[9px] uppercase bg-[var(--ink)] text-white px-4 py-1.5 disabled:opacity-50">Submit review</button>
+                  <button type="button" onClick={() => { setReviewingId(null); setReviewNotes(''); }} className="text-sm text-[var(--muted)] hover:text-[var(--ink)]">Cancel</button>
+                </div>
+              </div>
+            )}
+
+            <div className="border-t border-[var(--hairline-2)] pt-4">
+              <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--muted)] mb-2">Revision history</p>
+              <RevisionsPanel orgId={orgId!} projectId={projectId!} submittalId={selectedSub.id} />
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 sm:p-8">

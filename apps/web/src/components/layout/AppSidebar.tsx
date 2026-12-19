@@ -23,8 +23,7 @@ import {
   FileSearch,
   BarChart3,
   CreditCard,
-  Download,
-  Bell,
+  ShieldCheck,
   Boxes,
   HardHat as HardHatIcon,
   Sparkles,
@@ -362,9 +361,9 @@ const NavContent: React.FC = () => {
           {
             to: `/org/${orgId}/settings`,
             icon: Settings,
-            label: 'General',
+            label: 'Workspace settings',
             permission: 'settings:read',
-            section: 'Workspace',
+            section: 'Configuration',
             exact: true,
           },
           {
@@ -374,25 +373,17 @@ const NavContent: React.FC = () => {
             permission: 'organization:read',
           },
           {
-            to: `/org/${orgId}/settings/notifications`,
-            icon: Bell,
-            label: 'Notifications',
-            permission: 'settings:read',
-          },
-          {
             to: `/org/${orgId}/settings/billing`,
             icon: CreditCard,
             label: 'Billing & plan',
             permission: 'billing:read',
-            section: 'Finance & data',
+            section: 'Finance & security',
           },
           {
-            to: `/org/${orgId}/settings/exports`,
-            icon: Download,
-            label: 'Exports',
-            permission: 'settings:read',
-            planFeature: 'advancedReporting',
-            planBadge: 'Pro',
+            to: `/org/${orgId}/settings/audit`,
+            icon: ShieldCheck,
+            label: 'Audit log',
+            permission: 'audit:read',
           },
         ]}
       />

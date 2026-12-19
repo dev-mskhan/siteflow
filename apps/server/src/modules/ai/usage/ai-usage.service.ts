@@ -6,7 +6,7 @@ import { createLogger } from '@siteflow/observability/server';
 import { AiUsageRepository, type MonthlyUsageSummary } from './ai-usage.repository.js';
 import { EntitlementService } from '../../billing/entitlement.service.js';
 import { APPROVED_LIMITS, type PlanLimits } from '@siteflow/shared';
-import Decimal from 'decimal.js';
+import { Decimal } from 'decimal.js';
 
 const logger = createLogger({ name: 'ai-usage-service' });
 

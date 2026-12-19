@@ -4,12 +4,27 @@
  * Sub-nav tabs: Overview | Phases | Cost Codes | Budget | Team | Settings
  */
 import React, { useEffect } from 'react';
-import { Outlet, useParams } from 'react-router-dom';
-import { Loader2, RefreshCw } from 'lucide-react';
-import { useGetProjectQuery } from '../../../features/project/projectApi';
+import { Link, Outlet, useLocation, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  BarChart3,
+  ClipboardList,
+  FileText,
+  FolderKanban,
+  HardHat,
+  LayoutGrid,
+  Loader2,
+  Receipt,
+  RefreshCw,
+  ShoppingCart,
+  Sparkles,
+} from 'lucide-react';
+import { cn } from '../../../lib/cn';
+import { useGetProjectQuery, useGetMyProjectContextQuery } from '../../../features/project/projectApi';
 import { useAppDispatch } from '../../../app/store';
 import {
   projectLoaded,
+  projectPermissionsLoaded,
   projectLoadingStarted,
   projectCleared,
 } from '../../../features/project/projectSlice';
@@ -19,10 +34,15 @@ import { SectionNavDropdown } from '../../../components/ui/SectionNavDropdown';
 
 export const ProjectShell: React.FC = () => {
   const { orgId, projectId } = useParams<{ orgId: string; projectId: string }>();
+  const location = useLocation();
   const dispatch = useAppDispatch();
   const { activeProject } = useActiveProject();
 
   const { data, isLoading, isError, refetch } = useGetProjectQuery(
+    { orgId: orgId!, projectId: projectId! },
+    { skip: !orgId || !projectId },
+  );
+  const { data: meData } = useGetMyProjectContextQuery(
     { orgId: orgId!, projectId: projectId! },
     { skip: !orgId || !projectId },
   );
@@ -40,6 +60,17 @@ export const ProjectShell: React.FC = () => {
       dispatch(projectLoaded({ project: data.project, version: data._version }));
     }
   }, [data, dispatch]);
+
+  useEffect(() => {
+    if (meData) {
+      dispatch(
+        projectPermissionsLoaded({
+          permissions: meData.permissions,
+          membership: meData.membership,
+        }),
+      );
+    }
+  }, [meData, dispatch]);
 
   const base = `/org/${orgId}/projects/${projectId}`;
 
@@ -72,34 +103,135 @@ export const ProjectShell: React.FC = () => {
     );
   }
 
+  const relPath = location.pathname.slice(base.length).replace(/^\/+/, '');
+  const moduleTabs = [
+    {
+      label: 'Overview',
+      to: base,
+      icon: LayoutGrid,
+      active: relPath === '',
+    },
+    {
+      label: 'Planning',
+      to: `${base}/phases`,
+      icon: FolderKanban,
+      active: ['phases', 'tasks', 'baselines', 'calendar', 'schedule-history', 'cost-codes', 'budget'].some(
+        (p) => relPath === p || relPath.startsWith(`${p}/`),
+      ),
+    },
+    {
+      label: 'Field ops',
+      to: `${base}/team`,
+      icon: HardHat,
+      active: ['team', 'field-logs', 'issues', 'subcontractors', 'safety', 'quality', 'rfis', 'submittals'].some(
+        (p) => relPath === p || relPath.startsWith(`${p}/`),
+      ),
+    },
+    {
+      label: 'Pre-construction',
+      to: `${base}/preconstruction`,
+      icon: ClipboardList,
+      active: relPath === 'preconstruction' || relPath.startsWith('preconstruction/'),
+    },
+    {
+      label: 'Procurement',
+      to: `${base}/procurement`,
+      icon: ShoppingCart,
+      active:
+        relPath === 'procurement' ||
+        relPath.startsWith('procurement/') ||
+        relPath === 'inventory' ||
+        relPath.startsWith('inventory/'),
+    },
+    {
+      label: 'Commercial',
+      to: `${base}/commercial`,
+      icon: Receipt,
+      active: relPath === 'commercial' || relPath.startsWith('commercial/'),
+    },
+    {
+      label: 'Records',
+      to: `${base}/documents`,
+      icon: FileText,
+      active: ['documents', 'compliance', 'audit', 'settings'].some(
+        (p) => relPath === p || relPath.startsWith(`${p}/`),
+      ),
+    },
+    {
+      label: 'Reports',
+      to: `${base}/reports`,
+      icon: BarChart3,
+      active: relPath === 'reports' || relPath.startsWith('reports/'),
+    },
+    {
+      label: 'AI Assistant',
+      to: `${base}/ai`,
+      icon: Sparkles,
+      active: relPath === 'ai' || relPath.startsWith('ai/'),
+    },
+  ];
+
   return (
     <div className="flex flex-col min-h-0">
       {/* Project header */}
-      <div className="border-b border-[var(--hairline-2)] bg-[var(--paper)] px-6 sm:px-8 pt-6 pb-0">
-        <div>
-          <div className="flex items-start gap-3 mb-3">
-            <div>
-              <div className="flex items-center gap-2.5 mb-1">
-                <ProjectStatusBadge status={activeProject.status} />
-                <span className="font-mono text-[10px] text-[var(--muted)]">
-                  {activeProject.projectNumber}
+      <div className="border-b border-[var(--hairline-2)] bg-[var(--paper)] px-6 sm:px-8 pt-5 pb-0">
+        <div className="mb-2">
+          <Link
+            to={`/org/${orgId}/projects`}
+            className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--muted)] hover:text-[var(--ink)] transition-colors"
+          >
+            <ArrowLeft className="h-3 w-3" strokeWidth={2} /> All projects
+          </Link>
+        </div>
+        <div className="flex items-start gap-3 mb-4">
+          <div>
+            <div className="flex items-center gap-2.5 mb-1">
+              <ProjectStatusBadge status={activeProject.status} />
+              <span className="font-mono text-[10px] text-[var(--muted)]">
+                {activeProject.projectNumber}
+              </span>
+              {activeProject.projectType && (
+                <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--muted)] border border-[var(--hairline-2)] px-1.5 py-0.5">
+                  {activeProject.projectType}
                 </span>
-                {activeProject.projectType && (
-                  <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--muted)] border border-[var(--hairline-2)] px-1.5 py-0.5">
-                    {activeProject.projectType}
-                  </span>
-                )}
-              </div>
-              <h1 className="text-xl font-medium tracking-[-0.03em]">{activeProject.name}</h1>
+              )}
             </div>
+            <h1 className="text-xl font-medium tracking-[-0.03em]">{activeProject.name}</h1>
           </div>
         </div>
+
+        {/* Tier-1 horizontal module bar (desktop/tablet) */}
+        <nav
+          aria-label="Project modules"
+          className="hidden md:flex items-center gap-1 overflow-x-auto -mb-px"
+        >
+          {moduleTabs.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <Link
+                key={tab.label}
+                to={tab.to}
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium border-b-2 whitespace-nowrap transition-colors',
+                  tab.active
+                    ? 'border-[var(--ink)] text-[var(--ink)]'
+                    : 'border-transparent text-[var(--muted)] hover:text-[var(--ink)] hover:border-[var(--hairline-2)]',
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" strokeWidth={1.8} />
+                {tab.label}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
 
-      <SectionNavDropdown
-        fallbackTo={base}
-        fallbackLabel="Overview"
-        groups={[
+      {/* Mobile section dropdown */}
+      <div className="md:hidden">
+        <SectionNavDropdown
+          fallbackTo={base}
+          fallbackLabel="Overview"
+          groups={[
           {
             label: 'Planning',
             items: [
@@ -186,7 +318,8 @@ export const ProjectShell: React.FC = () => {
             ],
           },
         ]}
-      />
+        />
+      </div>
 
       {/* Page content */}
       <div className="flex-1 overflow-auto">

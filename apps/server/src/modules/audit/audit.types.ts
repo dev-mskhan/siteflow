@@ -7,6 +7,8 @@ export interface AuditLogDTO {
   id: string;
   organizationId: string | null;
   actorUserId: string | null;
+  actorName: string | null;
+  actorEmail: string | null;
   action: string;
   resourceType: string | null;
   resourceId: string | null;

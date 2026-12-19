@@ -83,6 +83,27 @@ export const saasTrials = appSchema.table(
   ],
 );
 
+// ── SaaS Trial Eligibility (Email-based abuse prevention) ─────────────────────
+
+export const saasTrialEligibility = appSchema.table(
+  'saas_trial_eligibility',
+  {
+    id: text('id').primaryKey(),
+    normalizedEmail: text('normalized_email').notNull(),
+    hasUsedTrial: boolean('has_used_trial').notNull().default(true),
+    firstTrialOrganizationId: text('first_trial_organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'restrict' }),
+    firstTrialAt: timestamp('first_trial_at', { withTimezone: true }).notNull(),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('saas_trial_eligibility_email_idx').on(t.normalizedEmail),
+  ],
+);
+
 // ── SaaS Plan Catalog ─────────────────────────────────────────────────────────
 
 export const saasPlans = appSchema.table(
@@ -216,6 +237,9 @@ export const saasSubscriptionHistory = appSchema.table(
 
 export type SaasTrial = typeof saasTrials.$inferSelect;
 export type NewSaasTrial = typeof saasTrials.$inferInsert;
+
+export type SaasTrialEligibility = typeof saasTrialEligibility.$inferSelect;
+export type NewSaasTrialEligibility = typeof saasTrialEligibility.$inferInsert;
 
 export type SaasCustomer = typeof saasCustomers.$inferSelect;
 export type NewSaasCustomer = typeof saasCustomers.$inferInsert;

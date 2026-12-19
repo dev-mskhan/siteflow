@@ -4,7 +4,7 @@
  */
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Plus, MessageSquare } from 'lucide-react';
+import { Plus, MessageSquare, ArrowLeft } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { useListRFIsQuery, useCreateRFIMutation, useTransitionRFIMutation } from '../features/project/rfiApi';
 import { usePermission } from '../hooks/usePermission';
@@ -29,7 +29,7 @@ const PRIORITY_BADGE: Record<RFIPriority, string> = {
 const FILTERS = ['ALL', 'DRAFT', 'OPEN', 'UNDER_REVIEW', 'ANSWERED', 'CLOSED', 'CANCELLED'] as const;
 
 export const ProjectRFIsPage: React.FC = () => {
-  const { orgId, projectId } = useParams<{ orgId: string; projectId: string }>();
+  const { orgId, projectId, rfiId } = useParams<{ orgId: string; projectId: string; rfiId?: string }>();
   const navigate  = useNavigate();
   const { success: toastOk, error: toastErr } = useToast();
   const canCreate  = usePermission('project.rfi.create');
@@ -80,6 +80,102 @@ export const ProjectRFIsPage: React.FC = () => {
 
   const rfis = data?.data ?? [];
   const rows = filter === 'ALL' ? rfis : rfis.filter((r) => r.status === filter);
+  const selectedRfi = rfiId ? rfis.find((r) => r.id === rfiId) : undefined;
+
+  if (rfiId) {
+    return (
+      <div className="p-6 sm:p-8 max-w-3xl space-y-6">
+        <button
+          type="button"
+          onClick={() => navigate(`/org/${orgId}/projects/${projectId}/rfis`)}
+          className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--muted)] hover:text-[var(--ink)] transition-colors"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2} /> Back to RFIs
+        </button>
+
+        {isLoading ? (
+          <div className="h-40 animate-pulse bg-[var(--surface-2)] border border-[var(--hairline-2)]" />
+        ) : !selectedRfi ? (
+          <div className="border border-[var(--hairline-2)] bg-[var(--paper)] p-8 text-center text-sm text-[var(--muted)]">
+            RFI not found.
+          </div>
+        ) : (
+          <div className="border border-[var(--hairline-2)] bg-[var(--paper)] p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--hairline-2)] pb-4">
+              <div>
+                <div className="flex items-center gap-2.5 mb-1">
+                  <span className="font-mono text-[10px] text-[var(--muted)]">{selectedRfi.rfiNumber}</span>
+                  <span className={`font-mono text-[9px] uppercase border px-1.5 py-0.5 ${STATUS_BADGE[selectedRfi.status]}`}>
+                    {selectedRfi.status.replace('_', ' ')}
+                  </span>
+                  <span className={cn('font-mono text-[9px] uppercase', PRIORITY_BADGE[selectedRfi.priority])}>
+                    {selectedRfi.priority}
+                  </span>
+                </div>
+                <h2 className="text-lg font-medium tracking-[-0.03em]">{selectedRfi.title}</h2>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {selectedRfi.status === 'DRAFT' && canCreate && (
+                  <button onClick={() => doTransition(selectedRfi.id, 'submit')} disabled={transitioning} className="min-h-8 border border-[var(--ink)] bg-[var(--ink)] text-white px-3 text-xs font-medium disabled:opacity-50">
+                    Submit RFI
+                  </button>
+                )}
+                {['OPEN', 'UNDER_REVIEW'].includes(selectedRfi.status) && canRespond && (
+                  <button onClick={() => { setRespondingId(selectedRfi.id); setResponseText(''); }} className="min-h-8 border border-[#bbf7d0] bg-[#f0fdf4] text-[#166534] px-3 text-xs font-medium">
+                    Respond
+                  </button>
+                )}
+                {selectedRfi.status === 'ANSWERED' && canManage && (
+                  <button onClick={() => doTransition(selectedRfi.id, 'close')} disabled={transitioning} className="min-h-8 border border-[#c7d2fe] bg-[#eef2ff] text-[#3730a3] px-3 text-xs font-medium disabled:opacity-50">
+                    Close
+                  </button>
+                )}
+                {!['CLOSED', 'CANCELLED'].includes(selectedRfi.status) && canManage && (
+                  <button onClick={() => doTransition(selectedRfi.id, 'cancel')} disabled={transitioning} className="min-h-8 border border-[var(--hairline-2)] text-[var(--muted)] px-3 text-xs font-medium hover:text-[var(--ink)] disabled:opacity-50">
+                    Cancel
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
+              <div>
+                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--muted)]">Discipline</p>
+                <p className="mt-1 font-medium text-[var(--ink)]">{selectedRfi.discipline ?? '—'}</p>
+              </div>
+              <div>
+                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--muted)]">Due date</p>
+                <p className="mt-1 font-mono text-[11px] text-[var(--ink)]">{selectedRfi.dueDate ?? '—'}</p>
+              </div>
+            </div>
+
+            <div>
+              <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--muted)] mb-1.5">Question</p>
+              <p className="text-sm whitespace-pre-wrap text-[var(--ink)]">{selectedRfi.question}</p>
+            </div>
+
+            {selectedRfi.response && (
+              <div className="border-t border-[var(--hairline-2)] pt-4">
+                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#166534] mb-1.5">Official response</p>
+                <p className="text-sm whitespace-pre-wrap text-[var(--ink)]">{selectedRfi.response}</p>
+              </div>
+            )}
+
+            {respondingId === selectedRfi.id && (
+              <div className="border-t border-[var(--hairline-2)] pt-4 space-y-3">
+                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--muted)]">Record response</p>
+                <textarea value={responseText} onChange={(e) => setResponseText(e.target.value)} rows={3} maxLength={20000} placeholder="Response (min 1 character)" className="w-full border border-[var(--hairline-2)] bg-[var(--paper)] px-3 py-2.5 text-sm resize-none focus:outline focus:outline-2 focus:outline-offset-[-1px] focus:outline-[var(--ink)]" />
+                <div className="flex gap-2">
+                  <button onClick={() => doRespond(selectedRfi.id)} disabled={transitioning || !responseText.trim()} className="font-mono text-[9px] uppercase bg-[var(--ink)] text-white px-4 py-1.5 disabled:opacity-50">Submit response</button>
+                  <button type="button" onClick={() => { setRespondingId(null); setResponseText(''); }} className="text-sm text-[var(--muted)] hover:text-[var(--ink)]">Cancel</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 sm:p-8">
@@ -152,7 +248,7 @@ export const ProjectRFIsPage: React.FC = () => {
               <p className={cn('font-mono text-[10px]', isOverdue ? 'text-[#991b1b] font-medium' : 'text-[var(--muted)]')}>{rfi.dueDate ?? '—'}</p>
               <span className={`inline-block font-mono text-[9px] uppercase border px-1.5 py-0.5 w-fit ${STATUS_BADGE[rfi.status]}`}>{rfi.status.replace('_', ' ')}</span>
               <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-                {rfi.status === 'DRAFT' && <button onClick={() => doTransition(rfi.id, 'submit')} disabled={transitioning} className="font-mono text-[8px] uppercase border border-[var(--hairline-2)] px-1.5 py-0.5 hover:bg-[var(--surface-2)] disabled:opacity-50">Submit</button>}
+                {rfi.status === 'DRAFT' && canCreate && <button onClick={() => doTransition(rfi.id, 'submit')} disabled={transitioning} className="font-mono text-[8px] uppercase border border-[var(--hairline-2)] px-1.5 py-0.5 hover:bg-[var(--surface-2)] disabled:opacity-50">Submit</button>}
                 {['OPEN', 'UNDER_REVIEW'].includes(rfi.status) && canRespond && <button onClick={() => { setRespondingId(rfi.id); setResponseText(''); }} className="font-mono text-[8px] uppercase border border-[#bbf7d0] bg-[#f0fdf4] text-[#166534] px-1.5 py-0.5">Respond</button>}
                 {rfi.status === 'ANSWERED' && canManage && <button onClick={() => doTransition(rfi.id, 'close')} disabled={transitioning} className="font-mono text-[8px] uppercase border border-[#c7d2fe] bg-[#eef2ff] text-[#3730a3] px-1.5 py-0.5 disabled:opacity-50">Close</button>}
                 {!['CLOSED', 'CANCELLED'].includes(rfi.status) && canManage && <button onClick={() => doTransition(rfi.id, 'cancel')} disabled={transitioning} className="font-mono text-[8px] uppercase border border-[var(--hairline-2)] text-[var(--muted)] px-1.5 py-0.5 disabled:opacity-50">Cancel</button>}

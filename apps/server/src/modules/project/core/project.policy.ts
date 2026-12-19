@@ -692,4 +692,27 @@ export const projectPolicy = {
   can({ actor, action }: { actor: ProjectContext; action: string }): boolean {
     return hasOrgLevelAuthority(actor, action) || hasProjectLevelAuthority(actor, action);
   },
+
+  /**
+   * Returns all resolved project-level capability keys granted to this actor
+   * (either via org-level authority or active project membership role).
+   */
+  listCapabilities(actor: ProjectContext): string[] {
+    const allowed = new Set<string>();
+
+    for (const [action, requiredOrgPerms] of Object.entries(ORG_LEVEL_AUTHORITY_MAP)) {
+      if (requiredOrgPerms.some((p) => actor.organizationMembership.permissions.includes(p))) {
+        allowed.add(action);
+      }
+    }
+
+    const membership = actor.projectMembership;
+    if (membership && membership.status === 'ACTIVE') {
+      for (const action of PROJECT_ROLE_CAPABILITIES[membership.role] ?? []) {
+        allowed.add(action);
+      }
+    }
+
+    return Array.from(allowed).sort();
+  },
 };

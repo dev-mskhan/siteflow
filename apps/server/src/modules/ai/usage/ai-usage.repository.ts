@@ -6,12 +6,13 @@ import { eq, and, sql, gte, lte } from 'drizzle-orm';
 import { getDb } from '../../../lib/db/index.js';
 import { generateId } from '../../../lib/id.js';
 import {
+  agentUsageDaily as realAgentUsageDaily,
   aiUsageDaily as agentUsageDaily,
   type AiUsageDaily as AgentUsageDaily,
   type NewAiUsageDaily as NewAgentUsageDaily,
 } from '@siteflow/database/schema';
 import { createLogger } from '@siteflow/observability/server';
-import Decimal from 'decimal.js';
+import { Decimal } from 'decimal.js';
 
 const logger = createLogger({ name: 'ai-usage-repository' });
 
@@ -161,20 +162,18 @@ export class AiUsageRepository {
 
     const result = await this.db
       .select({
-        totalTokens: sql<number>`COALESCE(SUM(${agentUsageDaily.totalTokens}), 0)`,
-        totalTokensIn: sql<number>`COALESCE(SUM(${agentUsageDaily.totalTokensIn}), 0)`,
-        totalTokensOut: sql<number>`COALESCE(SUM(${agentUsageDaily.totalTokensOut}), 0)`,
-        totalCostUsd: sql<string>`COALESCE(SUM(CAST(${agentUsageDaily.totalCostUsd} AS NUMERIC)), 0)::TEXT`,
-        runCount: sql<number>`COALESCE(SUM(${agentUsageDaily.runCount}), 0)`,
-        successfulRuns: sql<number>`COALESCE(SUM(${agentUsageDaily.successfulRuns}), 0)`,
-        failedRuns: sql<number>`COALESCE(SUM(${agentUsageDaily.failedRuns}), 0)`,
-        daysWithUsage: sql<number>`COUNT(*)`,
+        totalTokens: sql<number>`COALESCE(SUM(${realAgentUsageDaily.tokensIn} + ${realAgentUsageDaily.tokensOut}), 0)`,
+        totalTokensIn: sql<number>`COALESCE(SUM(${realAgentUsageDaily.tokensIn}), 0)`,
+        totalTokensOut: sql<number>`COALESCE(SUM(${realAgentUsageDaily.tokensOut}), 0)`,
+        totalCostUsd: sql<string>`COALESCE(SUM(${realAgentUsageDaily.costUsd}), 0)::TEXT`,
+        runCount: sql<number>`COALESCE(SUM(${realAgentUsageDaily.runsCount}), 0)`,
+        daysWithUsage: sql<number>`COUNT(DISTINCT ${realAgentUsageDaily.day})`,
       })
-      .from(agentUsageDaily)
+      .from(realAgentUsageDaily)
       .where(
         and(
-          eq(agentUsageDaily.organizationId, organizationId),
-          eq(agentUsageDaily.periodMonth, periodMonth),
+          eq(realAgentUsageDaily.organizationId, organizationId),
+          sql`to_char(${realAgentUsageDaily.day}, 'YYYY-MM') = ${periodMonth}`,
         ),
       );
 
@@ -199,8 +198,8 @@ export class AiUsageRepository {
       totalTokensOut: Number(row.totalTokensOut),
       totalCostUsd: new Decimal(row.totalCostUsd).toFixed(6),
       runCount: Number(row.runCount),
-      successfulRuns: Number(row.successfulRuns),
-      failedRuns: Number(row.failedRuns),
+      successfulRuns: Number(row.runCount),
+      failedRuns: 0,
       daysWithUsage: Number(row.daysWithUsage),
     };
   }
@@ -235,26 +234,34 @@ export class AiUsageRepository {
 
     const result = await this.db
       .select({
-        usageDate: agentUsageDaily.usageDate,
-        totalTokens: agentUsageDaily.totalTokens,
-        totalTokensIn: agentUsageDaily.totalTokensIn,
-        totalTokensOut: agentUsageDaily.totalTokensOut,
-        totalCostUsd: agentUsageDaily.totalCostUsd,
-        runCount: agentUsageDaily.runCount,
-        successfulRuns: agentUsageDaily.successfulRuns,
-        failedRuns: agentUsageDaily.failedRuns,
+        usageDate: realAgentUsageDaily.day,
+        totalTokens: sql<number>`COALESCE(SUM(${realAgentUsageDaily.tokensIn} + ${realAgentUsageDaily.tokensOut}), 0)`,
+        totalTokensIn: sql<number>`COALESCE(SUM(${realAgentUsageDaily.tokensIn}), 0)`,
+        totalTokensOut: sql<number>`COALESCE(SUM(${realAgentUsageDaily.tokensOut}), 0)`,
+        totalCostUsd: sql<string>`COALESCE(SUM(${realAgentUsageDaily.costUsd}), 0)::TEXT`,
+        runCount: sql<number>`COALESCE(SUM(${realAgentUsageDaily.runsCount}), 0)`,
       })
-      .from(agentUsageDaily)
+      .from(realAgentUsageDaily)
       .where(
         and(
-          eq(agentUsageDaily.organizationId, organizationId),
-          gte(agentUsageDaily.usageDate, startDate),
-          lte(agentUsageDaily.usageDate, endDate),
+          eq(realAgentUsageDaily.organizationId, organizationId),
+          gte(realAgentUsageDaily.day, startDate),
+          lte(realAgentUsageDaily.day, endDate),
         ),
       )
-      .orderBy(agentUsageDaily.usageDate);
+      .groupBy(realAgentUsageDaily.day)
+      .orderBy(realAgentUsageDaily.day);
 
-    return result;
+    return result.map((r) => ({
+      usageDate: r.usageDate,
+      totalTokens: Number(r.totalTokens),
+      totalTokensIn: Number(r.totalTokensIn),
+      totalTokensOut: Number(r.totalTokensOut),
+      totalCostUsd: new Decimal(r.totalCostUsd).toFixed(6),
+      runCount: Number(r.runCount),
+      successfulRuns: Number(r.runCount),
+      failedRuns: 0,
+    }));
   }
 
   // ── Get Trial Usage (Analytics) ───────────────────────────────────────────

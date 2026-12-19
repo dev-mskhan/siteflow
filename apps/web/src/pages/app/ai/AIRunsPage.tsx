@@ -35,6 +35,7 @@ export const AIRunsPage: React.FC = () => {
     { skip: !orgId, pollingInterval: 5000 },
   );
   const [cancelRun] = useCancelRunMutation();
+  const specialistRuns = (runs ?? []).filter((r) => r.agent !== 'support');
 
   const handleCancel = async (runId: string) => {
     try {
@@ -119,8 +120,8 @@ export const AIRunsPage: React.FC = () => {
                   <Loader2 className="mx-auto h-5 w-5 animate-spin text-[var(--muted)]" strokeWidth={1.8} />
                 </td>
               </tr>
-            ) : runs && runs.length > 0 ? (
-              runs.map((run: AIRun) => {
+            ) : specialistRuns.length > 0 ? (
+              specialistRuns.map((run: AIRun) => {
                 const cfg = STATUS_CONFIG[run.status] ?? STATUS_CONFIG.QUEUED;
                 const Icon = cfg.icon;
                 const canCancel = run.status === 'QUEUED' || run.status === 'RUNNING' || run.status === 'AWAITING_APPROVAL';

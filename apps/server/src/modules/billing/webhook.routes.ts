@@ -1,6 +1,8 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type Stripe from 'stripe';
 import { serverEnv } from '../../config/env.js';
+import { sendJob } from '../../lib/queue/queue.js';
+import { STRIPE_WEBHOOK_RECOVERY_QUEUE } from './billing.jobs.js';
 import { stripeAdapter } from './stripe.adapter.js';
 import {
   getSupportedStripeObjectType,
@@ -117,6 +119,19 @@ const webhookRoutes: FastifyPluginAsync = async (app) => {
           'Unable to persist verified Stripe webhook',
         );
         return reply.code(503).send({ error: 'Webhook temporarily unavailable' });
+      }
+
+      try {
+        await sendJob(
+          STRIPE_WEBHOOK_RECOVERY_QUEUE,
+          {},
+          { singletonKey: 'stripe-webhook-recovery-immediate', singletonSeconds: 1 },
+        );
+      } catch (err) {
+        request.log.warn(
+          { err, queue: STRIPE_WEBHOOK_RECOVERY_QUEUE },
+          'Unable to enqueue immediate Stripe webhook recovery job; durable cron will pick it up',
+        );
       }
 
       return reply.code(200).send({ received: true });

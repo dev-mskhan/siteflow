@@ -31,21 +31,31 @@ export function useBillingStatus() {
     return 'none';
   })();
 
+  const hasPaidPeriodRemaining =
+    billingState === 'canceled' &&
+    Boolean(billing?.subscription?.currentPeriodEnd) &&
+    new Date(billing!.subscription!.currentPeriodEnd!) > new Date();
+
+  const isTrial = billingState === 'trial' || billingState === 'trial_grace';
+  const isExpired =
+    billingState === 'trial_expired' ||
+    (billingState === 'canceled' && !hasPaidPeriodRemaining);
+  const isPastDue = billingState === 'past_due';
+  const isActive =
+    billingState === 'active' ||
+    billingState === 'trial' ||
+    billingState === 'trial_grace' ||
+    hasPaidPeriodRemaining;
+  const trialDaysLeft = billing?.trial?.daysRemaining ?? 0;
+  const graceDaysLeft = billing?.trial?.gracePeriodRemainingDays ?? 0;
+
   const limits: PlanLimits | null = (() => {
     if (billing?.limits) return billing.limits;
-    if (planId !== 'none' && billingState !== 'trial_expired' && billingState !== 'canceled') {
+    if (planId !== 'none' && !isExpired) {
       return APPROVED_LIMITS[planId] ?? null;
     }
     return null;
   })();
-
-  const isTrial = billingState === 'trial' || billingState === 'trial_grace';
-  const isExpired = billingState === 'trial_expired' || billingState === 'canceled';
-  const isPastDue = billingState === 'past_due';
-  const isActive =
-    billingState === 'active' || billingState === 'trial' || billingState === 'trial_grace';
-  const trialDaysLeft = billing?.trial?.daysRemaining ?? 0;
-  const graceDaysLeft = billing?.trial?.gracePeriodRemainingDays ?? 0;
 
   function isFeatureAvailable(key: PlanGateKey): boolean {
     // Only fall back to permissive when neither billing query nor bootstrap entitlements exist (e.g. dev bypass)

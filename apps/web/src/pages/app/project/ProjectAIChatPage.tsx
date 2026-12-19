@@ -23,6 +23,7 @@ import {
   useSendMessageMutation,
 } from '../../../features/ai/aiApi';
 import { useActiveProject } from '../../../features/project/useActiveProject';
+import { FormattedAIMessage } from '../../../components/ai/FormattedAIMessage';
 
 const AGENTS = [
   {
@@ -110,6 +111,14 @@ export const ProjectAIChatPage: React.FC = () => {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  useEffect(() => {
+    if (!sending || !messages || messages.length === 0) return;
+    const last = messages[messages.length - 1];
+    if (last?.role === 'assistant') {
+      setSending(false);
+    }
+  }, [sending, messages]);
 
   // Poll while AI is working
   useEffect(() => {
@@ -233,9 +242,7 @@ export const ProjectAIChatPage: React.FC = () => {
                       </span>
                     </div>
                   )}
-                  <p className="whitespace-pre-wrap text-sm leading-6 text-[var(--ink)]">
-                    {msg.content}
-                  </p>
+                  <FormattedAIMessage content={msg.content} />
                   <p className="mt-1.5 font-mono text-[9px] text-[var(--muted)]">
                     {formatTime(msg.createdAt)}
                   </p>
