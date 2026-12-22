@@ -60,7 +60,7 @@ registerTool({
       .describe('Maximum number of POs to return (1–50, default 50).'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.purchase_order.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, status, cursor, limit }, ctx) {
     return purchaseOrderService.listPurchaseOrders(ctx.organizationId, projectId, {
       status,
@@ -84,7 +84,7 @@ registerTool({
     purchaseOrderId: z.string().uuid().describe('The UUID of the purchase order to retrieve.'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.purchase_order.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, purchaseOrderId }, ctx) {
     return purchaseOrderService.getPurchaseOrder(ctx.organizationId, projectId, purchaseOrderId);
   },
@@ -118,7 +118,7 @@ registerTool({
       .describe('Maximum number of quotes to return (1–50, default 50).'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.quote.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, status, cursor, limit }, ctx) {
     return quoteService.listQuotes(ctx.organizationId, projectId, {
       status,
@@ -142,7 +142,7 @@ registerTool({
     quoteId: z.string().uuid().describe('The UUID of the quote to retrieve.'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.quote.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, quoteId }, ctx) {
     return quoteService.getQuote(ctx.organizationId, projectId, quoteId);
   },
@@ -170,7 +170,7 @@ registerTool({
       .describe('Array of 2–5 quote UUIDs to compare. All must belong to the same project.'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.quote.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, quoteIds }, ctx) {
     // Fetch all quotes
     const quotes = await Promise.all(
@@ -330,7 +330,7 @@ registerTool({
     projectId: z.string().uuid().describe('The UUID of the project.'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.material_request.read',
+  requiredPermission: 'project:read',
   async execute({ projectId }, ctx) {
     return reportService.getProcurementReport(ctx.organizationId, projectId);
   },
@@ -358,7 +358,7 @@ registerTool({
       .describe('Maximum number of deliveries to return (1–50, default 50).'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.delivery.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, cursor, limit }, ctx) {
     return deliveryService.listDeliveries(ctx.organizationId, projectId, {
       cursor,

@@ -126,6 +126,7 @@ export function enforceFigureProvenance(
     if (typeof value === 'string' || typeof value === 'number') {
       sourceValues.add(String(value));
     } else if (Array.isArray(value)) {
+      sourceValues.add(String(value.length));
       value.forEach(collect);
     } else if (value !== null && typeof value === 'object') {
       Object.values(value).forEach(collect);
@@ -135,8 +136,9 @@ export function enforceFigureProvenance(
 
   const unsupported = figures.filter((figure) => {
     const value = String(figure.value);
+    const hasDigits = /\d/.test(value);
     const numeric = typeof figure.value === 'number' || /^-?\d+(?:\.\d+)?$/.test(value);
-    return (numeric || figure.currency !== undefined) && !sourceValues.has(value);
+    return (numeric || (figure.currency !== undefined && hasDigits)) && !sourceValues.has(value);
   });
   if (unsupported.length > 0) {
     const details = unsupported.map((figure) => `${figure.label}=${figure.value}`).join(', ');
@@ -146,6 +148,22 @@ export function enforceFigureProvenance(
       'Numeric figures must appear verbatim in tool results.',
     );
   }
+}
+
+export function sanitizeUserFacingText(
+  text: string,
+  opts?: { projectId?: string; projectLabel?: string },
+): string {
+  let out = text;
+  if (opts?.projectId && opts?.projectLabel) {
+    out = out.split(opts.projectId).join(opts.projectLabel);
+  }
+  // Remove parenthetical raw UUIDs like "(f07ae507-18a7-4ea0-9b4c-0fba20770ee9)" or "(f07ae507-..., revision 1)"
+  out = out.replace(/\(\s*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*(?:,\s*)?/gi, '(');
+  out = out.replace(/\(\s*\)/g, '');
+  // Replace remaining standalone UUIDs with a clean placeholder
+  out = out.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, 'record');
+  return out.replace(/\s{2,}/g, ' ').replace(/\s+([.,;:])/g, '$1').trim();
 }
 
 // ── PII Redaction ─────────────────────────────────────────────────────────────

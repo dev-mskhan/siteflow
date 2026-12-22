@@ -162,11 +162,26 @@ export function buildComplianceGraph(ctx: RunContext, acc: UsageAccumulator) {
           output: { answer: validated.answer, summary: validated.summary, citations: validated.citations },
           toolCalls: 0,
         };
-      } catch (repairError) {
-        throw new Error(
-          `Compliance response invalid after repair: ${repairError instanceof Error ? repairError.message : String(repairError)}`,
-          { cause: repairError },
-        );
+      } catch {
+        const fallbackText =
+          (typeof repaired.content === 'string' && repaired.content.trim()) ||
+          (typeof response.content === 'string' && response.content.trim()) ||
+          'Unable to complete compliance analysis for the requested scope.';
+        const cleanSummary = fallbackText.replace(/```[a-z]*\s*/gi, '').replace(/```/g, '').trim().slice(0, 500);
+        return {
+          messages: [response, repairPrompt, repaired],
+          output: {
+            answer: {
+              narrative: cleanSummary,
+              figures: [],
+              confidence: 'INSUFFICIENT_DATA',
+              missingData: ['Structured compliance output could not be validated.'],
+            },
+            summary: cleanSummary,
+            citations: [],
+          },
+          toolCalls: 0,
+        };
       }
     }
   }

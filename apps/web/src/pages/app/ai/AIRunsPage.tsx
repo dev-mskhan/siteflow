@@ -6,6 +6,7 @@ import type { AIRun } from '../../../features/ai/aiApi';
 import { PlanGate } from '../../../components/guards/PlanGate';
 import { useToast } from '../../../components/ui/Toast';
 import { toastErrorMessage } from '../../../lib/authErrors';
+import { AIHeaderNav } from '../../../components/ai/AIHeaderNav';
 
 const STATUS_CONFIG: Record<string, { icon: React.ElementType; color: string; label: string }> = {
   QUEUED: { icon: Clock, color: 'text-[var(--muted)]', label: 'Queued' },
@@ -49,7 +50,8 @@ export const AIRunsPage: React.FC = () => {
 
   return (
     <PlanGate require="ai.specialistAgents">
-    <div className="p-6 sm:p-8">
+    <div className="p-6 sm:p-8 max-w-5xl">
+      <AIHeaderNav />
       {/* Header */}
       <div className="flex items-start justify-between border-b border-[var(--hairline-2)] pb-6">
         <div>

@@ -5,10 +5,21 @@ import { getDb } from '../../../lib/db/index.js';
 import { generateId } from '../../../lib/id.js';
 import {
   agentApprovals,
+  agentRuns,
+  projects,
   type AgentApproval,
   type NewAgentApproval,
   type AgentApprovalStatus,
 } from '@siteflow/database/schema';
+
+export interface ApprovalWithContext extends AgentApproval {
+  agent: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  projectNumber: string | null;
+  runCreatedBy: string | null;
+  runInputSnapshot: Record<string, unknown> | null;
+}
 
 export interface ListApprovalsOptions {
   organizationId: string;
@@ -76,6 +87,40 @@ export class ApprovalRepository {
       .where(and(...conditions))
       .orderBy(desc(agentApprovals.createdAt))
       .limit(Math.min(limit, 100));
+  }
+
+  async listWithContext(opts: ListApprovalsOptions): Promise<ApprovalWithContext[]> {
+    const { organizationId, status, limit = 50, cursor } = opts;
+    const conditions = [eq(agentApprovals.organizationId, organizationId)];
+    if (status) conditions.push(eq(agentApprovals.status, status));
+    if (cursor) conditions.push(lt(agentApprovals.createdAt, new Date(cursor)));
+
+    const rows = await this.db
+      .select({
+        approval: agentApprovals,
+        agent: agentRuns.agent,
+        projectId: agentRuns.projectId,
+        runCreatedBy: agentRuns.createdBy,
+        runInputSnapshot: agentRuns.inputSnapshot,
+        projectName: projects.name,
+        projectNumber: projects.projectNumber,
+      })
+      .from(agentApprovals)
+      .leftJoin(agentRuns, eq(agentApprovals.runId, agentRuns.id))
+      .leftJoin(projects, eq(agentRuns.projectId, projects.id))
+      .where(and(...conditions))
+      .orderBy(desc(agentApprovals.createdAt))
+      .limit(Math.min(limit, 100));
+
+    return rows.map((r) => ({
+      ...r.approval,
+      agent: r.agent ?? null,
+      projectId: r.projectId ?? null,
+      projectName: r.projectName ?? null,
+      projectNumber: r.projectNumber ?? null,
+      runCreatedBy: r.runCreatedBy ?? null,
+      runInputSnapshot: (r.runInputSnapshot as Record<string, unknown> | null) ?? null,
+    }));
   }
 
   async approve(id: string, userId: string, note?: string, tx?: any): Promise<void> {

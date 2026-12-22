@@ -34,7 +34,7 @@ registerTool({
     limit: limitArg,
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.quality.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, status, cursor, limit }, ctx) {
     return qualityService.list(
       { organizationId: ctx.organizationId, projectId },
@@ -62,7 +62,7 @@ registerTool({
     limit: limitArg,
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.quality.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, status, severity, cursor, limit }, ctx) {
     return qualityService.list(
       { organizationId: ctx.organizationId, projectId },
@@ -90,7 +90,7 @@ registerTool({
     limit: limitArg,
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.quality.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, status, sourceType, cursor, limit }, ctx) {
     return qualityService.list(
       { organizationId: ctx.organizationId, projectId },
@@ -120,7 +120,7 @@ registerTool({
     limit: limitArg,
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.safety.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, status, eventType, severity, cursor, limit }, ctx) {
     return safetyService.listEvents(
       { organizationId: ctx.organizationId, projectId },
@@ -145,7 +145,7 @@ registerTool({
     limit: limitArg,
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.permit.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, status, cursor, limit }, ctx) {
     return complianceService.list(
       { organizationId: ctx.organizationId, projectId },
@@ -171,7 +171,7 @@ registerTool({
     limit: limitArg,
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.compliance_inspection.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, status, cursor, limit }, ctx) {
     return complianceService.list(
       { organizationId: ctx.organizationId, projectId },
@@ -196,7 +196,7 @@ registerTool({
     limit: limitArg,
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.compliance_record.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, status, cursor, limit }, ctx) {
     return complianceService.list(
       { organizationId: ctx.organizationId, projectId },
@@ -222,7 +222,7 @@ registerTool({
       .describe('Optionally filter to a specific entity type.'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.compliance_record.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, days, entityType }, ctx) {
     return expiryScannerService.listExpiring(
       { organizationId: ctx.organizationId, projectId },

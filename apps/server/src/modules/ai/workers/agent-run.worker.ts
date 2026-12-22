@@ -304,8 +304,17 @@ function emitRunAwaitingApproval(run: { id: string; createdBy: string; organizat
   }).catch((err) => logger.warn({ runId: run.id, err }, 'Failed to create in-app approval notification'));
 }
 
+function shouldNotifyRunOutcome(run: { agent: string; channel?: string | null; trigger?: string | null }): boolean {
+  // Interactive chat Q&A, support chat, and internal coordinator child sub-runs
+  // already stream results directly into the chat thread — avoid spamming the bell.
+  if (run.agent === 'support') return false;
+  if (run.channel === 'chat') return false;
+  if (run.trigger === 'AGENT') return false;
+  return true;
+}
+
 function emitRunSucceeded(
-  run: { id: string; createdBy: string; organizationId: string; agent: string; projectId: string | null },
+  run: { id: string; createdBy: string; organizationId: string; agent: string; projectId: string | null; channel?: string | null; trigger?: string | null },
   costUsd?: string,
 ): void {
   realtimeDeliveryManager.broadcastToUser(run.createdBy, run.organizationId, {
@@ -315,8 +324,7 @@ function emitRunSucceeded(
     projectId: run.projectId,
     costUsd,
   });
-  // Support chat is interactive Q&A — don't spam in-app notifications on every reply.
-  if (run.agent === 'support') return;
+  if (!shouldNotifyRunOutcome(run)) return;
   void notificationService.createNotification({
     organizationId: run.organizationId,
     recipientId: run.createdBy,
@@ -333,7 +341,7 @@ function emitRunSucceeded(
 }
 
 function emitRunFailed(
-  run: { id: string; createdBy: string; organizationId: string; agent: string; projectId: string | null },
+  run: { id: string; createdBy: string; organizationId: string; agent: string; projectId: string | null; channel?: string | null; trigger?: string | null },
   errorMessage: string,
 ): void {
   realtimeDeliveryManager.broadcastToUser(run.createdBy, run.organizationId, {
@@ -343,7 +351,7 @@ function emitRunFailed(
     projectId: run.projectId,
     error: errorMessage,
   });
-  if (run.agent === 'support') return;
+  if (!shouldNotifyRunOutcome(run)) return;
   void notificationService.createNotification({
     organizationId: run.organizationId,
     recipientId: run.createdBy,

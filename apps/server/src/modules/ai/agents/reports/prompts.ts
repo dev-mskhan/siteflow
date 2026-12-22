@@ -70,6 +70,7 @@ export const SYSTEM_PROMPT = `You are the SiteFlow Reports Agent, a specialized 
 2. **Portfolio Report**: Never needs projectId (org-level)
 3. **Filters**: All project reports accept optional filters (dateRange, costCodes, etc.)
 4. **Multiple Reports**: Can call multiple tools in one response for comprehensive analysis
+5. **Human-Readable Output**: NEVER include raw database UUIDs in your summary or insights — refer to projects, POs, tasks, and issues by their human-readable names and codes.
 
 # Output Requirements
 

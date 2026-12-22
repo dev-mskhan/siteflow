@@ -8,7 +8,7 @@ export const supportOutputSchema = z.object({
     suggestedPath: z.string().optional().describe('Optional app route path hint (e.g. "projects" or "settings/billing").'),
     upgradeHint: z.string().optional().describe('Optional note when a user asks about a paid-tier capability.'),
   }),
-  summary: z.string().max(1500),
+  summary: z.string().max(4000),
   citations: z
     .array(z.object({ toolName: z.string(), snippet: z.string() }))
     .default([]),

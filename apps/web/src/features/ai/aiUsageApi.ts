@@ -53,8 +53,12 @@ export const aiUsageApi = baseApi.injectEndpoints({
     getCurrentAIUsage: builder.query<UsageSummary, { organizationId: string }>({
       query: ({ organizationId }) => `/organizations/${organizationId}/ai/usage/current`,
       transformResponse: (response: ApiResponse<{ usage: UsageSummary }>) => {
-        if (!response.success) {
-          throw new Error(response.error.message);
+        if (!response || response.success === false) {
+          const msg =
+            (response as { error?: { message?: string }; message?: string } | undefined)?.error?.message ??
+            (response as { message?: string } | undefined)?.message ??
+            'Failed to load AI usage summary';
+          throw new Error(msg);
         }
         return response.data.usage;
       },
@@ -83,8 +87,12 @@ export const aiUsageApi = baseApi.injectEndpoints({
         return `/organizations/${organizationId}/ai/usage/history?${params}`;
       },
       transformResponse: (response: ApiResponse<UsageHistoryResponse>) => {
-        if (!response.success) {
-          throw new Error(response.error.message);
+        if (!response || response.success === false) {
+          const msg =
+            (response as { error?: { message?: string }; message?: string } | undefined)?.error?.message ??
+            (response as { message?: string } | undefined)?.message ??
+            'Failed to load AI usage history';
+          throw new Error(msg);
         }
         return response.data;
       },

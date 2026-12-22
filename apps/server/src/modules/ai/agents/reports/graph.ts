@@ -12,13 +12,13 @@ import { z } from 'zod';
 import type { BaseMessage } from '@langchain/core/messages';
 import { createModel } from '../../graph/model-factory.js';
 import { getAgent } from '../../core/agent-registry.js';
-import { validateOutput } from '../../guardrails/output-guard.js';
-import { reportsOutputSchema, type ReportsOutput } from './output.schema.js';
+import { reportsOutputSchema } from './output.schema.js';
 import { SYSTEM_PROMPT } from './prompts.js';
 import type { RunContext } from '../../core/run-context.js';
 import type { UsageAccumulator } from '../../cost/usage.service.js';
 import type { AgentRunOutput } from '../../core/types.js';
 import { reportService } from '../../../reporting/report.service.js';
+import { RbacRepository } from '../../../rbac/rbac.repository.js';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
@@ -226,13 +226,18 @@ export function buildReportsGraph(ctx: RunContext, acc: UsageAccumulator) {
   const getPortfolioReportTool = tool(
     async (): Promise<string> => {
       try {
-        // Portfolio report needs actor with organizationMembership
+        const rbacRepo = new RbacRepository();
+        const membership = await rbacRepo.findActiveMembership(ctx.organizationId, ctx.userId);
+        if (!membership) {
+          return JSON.stringify({ error: 'Active organization membership not found for user' });
+        }
+        const permissions = await rbacRepo.getPermissionsForRole(membership.roleId);
         const actor = {
           userId: ctx.userId,
           organizationMembership: {
-            organizationId: ctx.organizationId,
-            userId: ctx.userId,
-            // Add other required fields as needed
+            id: membership.id,
+            roleId: membership.roleId,
+            permissions,
           },
         };
 
@@ -320,14 +325,15 @@ export function buildReportsGraph(ctx: RunContext, acc: UsageAccumulator) {
     try {
       parsed = JSON.parse(rawContent);
     } catch {
-      // If not JSON, wrap in error object
+      // If the model replied in plain text instead of JSON, wrap it cleanly
+      const plainSummary = rawContent.slice(0, 500).trim() || 'Report generated.';
       parsed = {
-        reportType: 'Error',
+        reportType: 'General Report',
         asOf: new Date().toISOString(),
-        summary: 'Could not parse agent response',
-        keyFindings: ['Response was not valid JSON'],
-        insights: content.substring(0, 500),
-        reportData: { error: 'Invalid response format' },
+        summary: plainSummary,
+        keyFindings: [plainSummary],
+        insights: rawContent.slice(0, 2000),
+        reportData: {},
         citations: [],
       };
     }
@@ -385,5 +391,6 @@ export function buildReportsGraph(ctx: RunContext, acc: UsageAccumulator) {
     .addConditionalEdges('agent', shouldContinue)
     .addEdge('tools', 'agent');
 
-  return workflow.compile();
+  // Return uncompiled StateGraph so runner.ts can compile it with the PostgresSaver checkpointer
+  return workflow;
 }

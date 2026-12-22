@@ -28,7 +28,10 @@ import {
   NoActiveSubscriptionError,
 } from '../core/errors.js';
 import { AgentRunRepository } from '../runs/agent-run.repository.js';
-import { redactPII } from '../guardrails/output-guard.js';
+import { redactPII, sanitizeUserFacingText } from '../guardrails/output-guard.js';
+import { getDb } from '../../../lib/db/index.js';
+import { projects } from '@siteflow/database/schema';
+import { and, eq } from 'drizzle-orm';
 import { AiUsageService } from '../usage/ai-usage.service.js';
 import { AiUsageRepository } from '../usage/ai-usage.repository.js';
 import { EntitlementService } from '../../billing/entitlement.service.js';
@@ -210,14 +213,48 @@ export async function executeRun(ctx: RunContext, initialInput?: Record<string, 
       interrupted ? 'AWAITING_APPROVAL' : 'SUCCEEDED',
     );
 
-    // ── Response-level PII redaction ──────────────────────────────────────
-    // Scan the agent's final LLM-generated output for PII before it is written
-    // to agent_runs.outputSnapshot and returned to the HTTP caller.
-    // Tool-level redaction (tool-factory.ts step 5.5) already scrubs tool results,
-    // but the LLM narrative (answer.narrative, summary) is generated fresh here.
-    const safeOutput: typeof finalOutput = finalOutput
+    // ── Response-level PII redaction & UUID scrubbing ─────────────────────
+    // Scan the agent's final LLM-generated output for PII and replace any raw
+    // database UUIDs with human-readable project names/codes before saving.
+    let projectLabel: string | undefined;
+    if (ctx.projectId) {
+      try {
+        const [proj] = await getDb()
+          .select({ name: projects.name, projectNumber: projects.projectNumber })
+          .from(projects)
+          .where(and(eq(projects.id, ctx.projectId), eq(projects.organizationId, ctx.organizationId)))
+          .limit(1);
+        if (proj) {
+          projectLabel = proj.projectNumber ? `${proj.name} (${proj.projectNumber})` : proj.name;
+        }
+      } catch {
+        // Non-fatal fallback
+      }
+    }
+
+    let safeOutput: typeof finalOutput = finalOutput
       ? redactPII(finalOutput, `${ctx.agent}:final_output`)
       : null;
+
+    if (safeOutput) {
+      const scrubOpts = { projectId: ctx.projectId, projectLabel };
+      const scrubbedSummary = sanitizeUserFacingText(safeOutput.summary, scrubOpts);
+      let scrubbedAnswer = safeOutput.answer;
+      if (scrubbedAnswer && typeof scrubbedAnswer === 'object' && !Array.isArray(scrubbedAnswer)) {
+        const ansObj = scrubbedAnswer as Record<string, unknown>;
+        if (typeof ansObj.narrative === 'string') {
+          scrubbedAnswer = {
+            ...ansObj,
+            narrative: sanitizeUserFacingText(ansObj.narrative, scrubOpts),
+          };
+        }
+      }
+      safeOutput = {
+        ...safeOutput,
+        summary: scrubbedSummary,
+        answer: scrubbedAnswer,
+      };
+    }
 
     return {
       output: safeOutput ?? {

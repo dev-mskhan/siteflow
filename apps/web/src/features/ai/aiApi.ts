@@ -81,6 +81,12 @@ export interface AIApproval {
   decidedAt: string | null;
   decisionNote: string | null;
   createdAt: string;
+  agent?: string | null;
+  projectId?: string | null;
+  projectName?: string | null;
+  projectNumber?: string | null;
+  runCreatedBy?: string | null;
+  runInputSnapshot?: Record<string, unknown> | null;
 }
 
 export interface OKFPage {
@@ -199,6 +205,24 @@ export const aiApi = baseApi.injectEndpoints({
     }),
 
     // ── Approvals ──────────────────────────────────────────────────────────
+    listApprovals: builder.query<
+      AIApproval[],
+      { orgId: string; status?: AIApproval['status']; limit?: number }
+    >({
+      query: ({ orgId, status, limit }) => {
+        const params = new URLSearchParams();
+        if (status) params.set('status', status);
+        if (limit) params.set('limit', String(limit));
+        const qs = params.toString();
+        return `/organizations/${orgId}/ai/approvals${qs ? `?${qs}` : ''}`;
+      },
+      transformResponse: (resp: ApiResponse<AIApproval[] | { approvals: AIApproval[] }>) => {
+        const data = unwrap(resp);
+        return Array.isArray(data) ? data : (data?.approvals ?? []);
+      },
+      providesTags: ['AgentRun'],
+    }),
+
     getApproval: builder.query<AIApproval, { orgId: string; approvalId: string }>({
       query: ({ orgId, approvalId }) =>
         `/organizations/${orgId}/ai/approvals/${approvalId}`,
@@ -220,12 +244,12 @@ export const aiApi = baseApi.injectEndpoints({
 
     rejectAction: builder.mutation<
       void,
-      { orgId: string; approvalId: string; note?: string }
+      { orgId: string; approvalId: string; note: string }
     >({
       query: ({ orgId, approvalId, note }) => ({
         url: `/organizations/${orgId}/ai/approvals/${approvalId}/reject`,
         method: 'POST',
-        body: { note },
+        body: { reason: note, note },
       }),
       invalidatesTags: ['AgentRun'],
     }),
@@ -264,6 +288,7 @@ export const {
   useListRunsQuery,
   useGetRunQuery,
   useCancelRunMutation,
+  useListApprovalsQuery,
   useGetApprovalQuery,
   useApproveActionMutation,
   useRejectActionMutation,

@@ -40,7 +40,14 @@ registerTool({
   riskTier: 'READ',
   requiredPermission: 'project:read',
   async execute({ projectId }, ctx) {
-    return financialSummaryService.getSummary(ctx.organizationId, projectId);
+    const [summary, budgets] = await Promise.all([
+      financialSummaryService.getSummary(ctx.organizationId, projectId),
+      projectBudgetService.listBudgets(ctx.organizationId, projectId).catch(() => []),
+    ]);
+    return {
+      ...summary,
+      budgets,
+    };
   },
 });
 

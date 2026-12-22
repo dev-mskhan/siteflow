@@ -34,7 +34,7 @@ registerTool({
     limit: limitArg,
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.boq.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, status, cursor, limit }, ctx) {
     return projectBoqService.listBoqs(
       { organizationId: ctx.organizationId, projectId },
@@ -57,7 +57,7 @@ registerTool({
     revisionId: z.string().uuid().describe('The UUID of the revision to read.'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.boq.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, boqId, revisionId }, ctx) {
     return projectBoqService.getRevision(
       { organizationId: ctx.organizationId, projectId },
@@ -82,7 +82,7 @@ registerTool({
     limit: limitArg,
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.estimate.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, status, limit }, ctx) {
     return projectEstimateService.list(
       { organizationId: ctx.organizationId, projectId },
@@ -104,7 +104,7 @@ registerTool({
     estimateId: z.string().uuid().describe('The UUID of the estimate.'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.estimate.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, estimateId }, ctx) {
     return projectEstimateService.getById(
       { organizationId: ctx.organizationId, projectId },
@@ -128,7 +128,7 @@ registerTool({
     limit: limitArg,
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.takeoff.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, status, limit }, ctx) {
     return projectTakeoffService.listSheets(
       { organizationId: ctx.organizationId, projectId, actorUserId: ctx.userId },
@@ -153,7 +153,7 @@ registerTool({
       .describe('Specific revision to read (default: current revision).'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.takeoff.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, sheetId, revisionNumber }, ctx) {
     return projectTakeoffService.listMeasurements(
       { organizationId: ctx.organizationId, projectId, actorUserId: ctx.userId },
@@ -177,7 +177,7 @@ registerTool({
       .describe('How to group the results.'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.takeoff.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, groupBy }, ctx) {
     return projectTakeoffService.summary(
       { organizationId: ctx.organizationId, projectId, actorUserId: ctx.userId },
@@ -201,7 +201,7 @@ registerTool({
       .describe('Set true to include inactive/deactivated cost codes.'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.boq.read',
+  requiredPermission: 'project:read',
   async execute({ projectId, includeInactive }, ctx) {
     return projectCostCodeService.listCostCodes(
       ctx.organizationId,

@@ -10,20 +10,18 @@
 
 import { StateGraph, Annotation, END, messagesStateReducer } from '@langchain/langgraph';
 import { ToolNode } from '@langchain/langgraph/prebuilt';
-import { HumanMessage, SystemMessage, AIMessage, ToolMessage } from '@langchain/core/messages';
+import { HumanMessage, SystemMessage, AIMessage } from '@langchain/core/messages';
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import type { BaseMessage } from '@langchain/core/messages';
 import { createModel } from '../../graph/model-factory.js';
 import { getAgent, listAgents } from '../../core/agent-registry.js';
-import { validateOutput } from '../../guardrails/output-guard.js';
-import { coordinatorOutputSchema, type CoordinatorOutput } from './output.schema.js';
+import { coordinatorOutputSchema } from './output.schema.js';
 import { SYSTEM_PROMPT } from './prompts.js';
 import type { RunContext } from '../../core/run-context.js';
 import type { UsageAccumulator } from '../../cost/usage.service.js';
-import type { AgentRunOutput } from '../../core/types.js';
+import type { AgentRunOutput, AgentRunTrigger, AgentName } from '../../core/types.js';
 import { AgentRunService } from '../../runs/agent-run.service.js';
-import type { AgentName } from '../../core/types.js';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
@@ -64,15 +62,18 @@ export function buildCoordinatorGraph(ctx: RunContext, acc: UsageAccumulator) {
         });
       }
 
+      const conversationId =
+        typeof ctx.input?.conversationId === 'string' ? ctx.input.conversationId : undefined;
+
       // Create sub-run with same context
       const { runId: subRunId } = await runService.startRun({
         organizationId: ctx.organizationId,
         projectId: ctx.projectId,
         agent: agent as AgentName,
-        trigger: 'AGENT', // Sub-run triggered by parent agent
+        trigger: 'AGENT' as AgentRunTrigger, // Sub-run triggered by parent agent
         triggerRef: `coordinator:${ctx.agent}`, // Track coordinator as trigger source
         channel: 'api',
-        conversationId: ctx.conversationId,
+        conversationId,
         parentRunId: ctx.runId, // Link to parent coordinator run
         correlationId: ctx.correlationId,
         input: { question }, // Pass question to specialist agent
@@ -106,14 +107,14 @@ export function buildCoordinatorGraph(ctx: RunContext, acc: UsageAccumulator) {
           success: true,
           subRunId,
           status: subRun.status,
-          result: subRun.outputSnapshot,
+          result: subRun.output,
         });
       } else {
         return JSON.stringify({
           success: false,
           subRunId,
           status: subRun.status,
-          error: subRun.errorMessage ?? 'Sub-run failed',
+          error: subRun.error ?? 'Sub-run failed',
         });
       }
     },
@@ -199,15 +200,21 @@ export function buildCoordinatorGraph(ctx: RunContext, acc: UsageAccumulator) {
     // Agent is done — extract and validate output
     const content = typeof response.content === 'string' ? response.content : JSON.stringify(response.content);
 
+    let rawContent = content.trim();
+    const fenceMatch = rawContent.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```\s*$/);
+    if (fenceMatch) {
+      rawContent = fenceMatch[1]!.trim();
+    }
+
     let parsed: unknown;
     try {
       // Try to parse as JSON
-      parsed = JSON.parse(content);
+      parsed = JSON.parse(rawContent);
     } catch {
       // If not JSON, wrap in object
       parsed = {
         routedTo: { agent: 'unknown', reason: 'Could not determine routing' },
-        response: { summary: content, details: content },
+        response: { summary: rawContent.slice(0, 500), details: rawContent },
         metadata: { subRunId: 'none', subRunStatus: 'FAILED', subRunError: 'No routing performed' },
       };
     }
@@ -221,6 +228,7 @@ export function buildCoordinatorGraph(ctx: RunContext, acc: UsageAccumulator) {
     const output: AgentRunOutput = {
       answer: validation.data,
       summary: validation.data.response.summary,
+      citations: [],
     };
 
     return {
@@ -261,5 +269,6 @@ export function buildCoordinatorGraph(ctx: RunContext, acc: UsageAccumulator) {
     .addConditionalEdges('agent', shouldContinue)
     .addEdge('tools', 'agent');
 
-  return workflow.compile();
+  // Return uncompiled StateGraph so runner.ts can compile it with the PostgresSaver checkpointer
+  return workflow;
 }

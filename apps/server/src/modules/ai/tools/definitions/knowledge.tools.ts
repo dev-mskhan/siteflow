@@ -190,7 +190,7 @@ registerTool({
       .describe('Optional: filter to a specific document category.'),
   }),
   riskTier: 'READ',
-  requiredPermission: 'project.document.download',
+  requiredPermission: 'document:read',
   async execute({ projectId, query, limit = 5, category }, ctx) {
     // 1. Embed the query
     const queryVector = await embedQuery(query);

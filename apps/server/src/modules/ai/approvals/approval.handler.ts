@@ -8,13 +8,32 @@ const approvalService = new ApprovalService();
 
 const approvalParamsSchema = z.object({
   organizationId: z.string().uuid(),
-  approvalId: z.string().uuid(),
+  approvalId: z.string().min(1),
 });
 
 const decisionBodySchema = z.object({
   note: z.string().max(500).optional(),
   reason: z.string().max(1000).optional(),
 });
+
+const listApprovalsParamsSchema = z.object({
+  organizationId: z.string().uuid(),
+});
+
+const listApprovalsQuerySchema = z.object({
+  status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED']).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+export async function handleListApprovals(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<void> {
+  const { organizationId } = listApprovalsParamsSchema.parse(request.params);
+  const { status, limit } = listApprovalsQuerySchema.parse(request.query);
+  const approvals = await approvalService.listApprovals({ organizationId, status, limit });
+  return reply.send(createSuccessResponse({ approvals }));
+}
 
 export async function handleGetApproval(
   request: FastifyRequest,

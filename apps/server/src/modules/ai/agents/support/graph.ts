@@ -81,20 +81,140 @@ export function buildSupportGraph(ctx: RunContext, acc: UsageAccumulator) {
     const content =
       typeof response.content === 'string' ? response.content : JSON.stringify(response.content);
 
+    const cleanPlainText = (text: string): string => {
+      return text
+        // Convert <Step title="..."> tags to clean plain headings and strip <Steps> wrappers
+        .replace(/<Steps[^>]*>/gi, '')
+        .replace(/<\/Steps>/gi, '')
+        .replace(/<Step\b[^>]*title="([^"]*)"[^>]*>/gi, '\n$1\n')
+        .replace(/<Step\b[^>]*>/gi, '\n')
+        .replace(/<\/Step>/gi, '\n')
+        // Strip markdown code fences
+        .replace(/```[a-zA-Z]*\s*/g, '')
+        .replace(/```/g, '')
+        // Strip markdown headings (# Heading -> Heading)
+        .replace(/^#{1,6}\s+/gm, '')
+        // Strip inline code backticks
+        .replace(/`([^`]+)`/g, '$1')
+        // Strip bold/italic asterisks (***text***, **text**, *text*)
+        .replace(/\*{1,3}([^*\n]+)\*{1,3}/g, '$1')
+        // Strip any remaining stray asterisk runs (e.g. ** or ***)
+        .replace(/\*+/g, '')
+        // Collapse excessive blank lines
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    };
+
+    const truncateCleanly = (text: string, maxLen = 3900): string => {
+      if (text.length <= maxLen) return text;
+      const slice = text.slice(0, maxLen);
+      const lastBoundary = Math.max(slice.lastIndexOf('\n'), slice.lastIndexOf('. '));
+      return (lastBoundary > maxLen * 0.6 ? slice.slice(0, lastBoundary + 1) : slice).trim();
+    };
+
+    const extractJsonFallbackText = (raw: string): string | null => {
+      const decodeJsonString = (value: string): string =>
+        value
+          .replace(/\\n/g, '\n')
+          .replace(/\\"/g, '"')
+          .replace(/\\t/g, '\t')
+          .replace(/\\\\/g, '\\');
+
+      const summaryMatch = /"summary"\s*:\s*"((?:\\.|[^"\\])*)"/.exec(raw);
+      if (summaryMatch?.[1]) return decodeJsonString(summaryMatch[1]);
+
+      const narrativeMatch = /"narrative"\s*:\s*"((?:\\.|[^"\\])*)"/.exec(raw);
+      if (narrativeMatch?.[1]) {
+        const parts = [decodeJsonString(narrativeMatch[1])];
+        const stepsBlockMatch = /"steps"\s*:\s*\[([\s\S]*?)\]/.exec(raw);
+        if (stepsBlockMatch?.[1]) {
+          const stepItems = [...stepsBlockMatch[1].matchAll(/"((?:\\.|[^"\\])*)"/g)].map(
+            (m, i) => `${i + 1}. ${decodeJsonString(m[1] ?? '')}`,
+          );
+          if (stepItems.length > 0) parts.push(stepItems.join('\n'));
+        }
+        return parts.join('\n\n');
+      }
+
+      // Handle truncated JSON where "summary" or "narrative" value was cut off before closing quote
+      const partialMatch = /"(?:summary|narrative)"\s*:\s*"((?:\\.|[^"\\])*)$/.exec(raw);
+      if (partialMatch?.[1]) return decodeJsonString(partialMatch[1]);
+
+      return null;
+    };
+
+    const formatParsedJson = (parsed: unknown): string | null => {
+      if (!parsed || typeof parsed !== 'object') return null;
+      const obj = parsed as {
+        summary?: unknown;
+        answer?: {
+          narrative?: unknown;
+          steps?: unknown;
+          upgradeHint?: unknown;
+        };
+      };
+
+      if (typeof obj.summary === 'string' && obj.summary.trim().length > 0) {
+        return obj.summary.trim();
+      }
+
+      const parts: string[] = [];
+      if (typeof obj.answer?.narrative === 'string' && obj.answer.narrative.trim().length > 0) {
+        parts.push(obj.answer.narrative.trim());
+      }
+      if (Array.isArray(obj.answer?.steps)) {
+        const steps = obj.answer.steps
+          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+          .map((s, i) => `${i + 1}. ${s.trim()}`);
+        if (steps.length > 0) parts.push(steps.join('\n'));
+      }
+      if (typeof obj.answer?.upgradeHint === 'string' && obj.answer.upgradeHint.trim().length > 0) {
+        parts.push(obj.answer.upgradeHint.trim());
+      }
+
+      return parts.length > 0 ? parts.join('\n\n') : null;
+    };
+
     const parseSupportOutput = (rawText: string): SupportOutput => {
       const trimmed = rawText.trim();
       const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
-      try {
-        const parsed: unknown = JSON.parse(fenced?.[1] ?? trimmed);
-        return validateOutput(parsed, supportOutputSchema, 'support');
-      } catch {
-        // Fallback gracefully if a lightweight/fake model replies in plain text
-        return {
-          answer: { narrative: trimmed, steps: [] },
-          summary: trimmed.slice(0, 1450),
-          citations: [],
-        };
+      const candidate = (fenced?.[1] ?? trimmed).trim();
+
+      if (candidate.startsWith('{')) {
+        try {
+          const parsed: unknown = JSON.parse(candidate);
+          const validated = validateOutput(parsed, supportOutputSchema, 'support');
+          const plainSummary = truncateCleanly(
+            cleanPlainText(formatParsedJson(validated) ?? validated.summary),
+          );
+          return {
+            answer: {
+              ...validated.answer,
+              narrative: cleanPlainText(validated.answer.narrative),
+              steps: validated.answer.steps.map((s) => cleanPlainText(s)),
+            },
+            summary: plainSummary,
+            citations: validated.citations,
+          };
+        } catch {
+          const extracted = extractJsonFallbackText(candidate);
+          if (extracted) {
+            const plain = truncateCleanly(cleanPlainText(extracted));
+            return {
+              answer: { narrative: plain, steps: [] },
+              summary: plain,
+              citations: [],
+            };
+          }
+        }
       }
+
+      const plain = truncateCleanly(cleanPlainText(trimmed));
+      return {
+        answer: { narrative: plain, steps: [] },
+        summary: plain,
+        citations: [],
+      };
     };
 
     const validated = parseSupportOutput(content);

@@ -19,6 +19,7 @@ import {
   useListMessagesQuery,
   useSendMessageMutation,
 } from '../../../features/ai/aiApi';
+import { useListProjectsQuery } from '../../../features/project/projectApi';
 import { useBillingStatus } from '../../../hooks/useBillingStatus';
 import { UpgradeLock } from '../../../components/ui/UpgradeLock';
 import { useToast } from '../../../components/ui/Toast';
@@ -47,10 +48,14 @@ export const AIChatPage: React.FC = () => {
   const { canUseAgent, isFeatureAvailable, isLoading: billingLoading } = useBillingStatus();
 
   const paramAgent = searchParams.get('agent');
-  const defaultAgent = isFeatureAvailable('ai.specialistAgents') ? 'cost-financial' : 'support';
+  const paramProjectId = searchParams.get('projectId') ?? '';
+  const hasCoordinator = isFeatureAvailable('ai.coordinatorRouting');
+  const hasSpecialist = isFeatureAvailable('ai.specialistAgents');
+  const defaultAgent = hasCoordinator ? 'coordinator' : hasSpecialist ? 'cost-financial' : 'support';
   const [selectedAgent, setSelectedAgent] = useState(
     paramAgent && AGENTS.some((a) => a.id === paramAgent) ? paramAgent : defaultAgent,
   );
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(paramProjectId);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const activeConvRef = useRef<string | null>(null);
   activeConvRef.current = activeConversationId;
@@ -59,7 +64,8 @@ export const AIChatPage: React.FC = () => {
   const [sending, setSending] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const hasSpecialist = isFeatureAvailable('ai.specialistAgents');
+  const { data: projectsData } = useListProjectsQuery({ orgId: orgId! }, { skip: !orgId });
+  const projectsList = projectsData?.projects ?? [];
 
   useEffect(() => {
     if (paramAgent !== prevParamAgentRef.current) {
@@ -69,9 +75,9 @@ export const AIChatPage: React.FC = () => {
         setActiveConversationId(null);
       }
     } else if (!billingLoading && !paramAgent && !activeConvRef.current) {
-      setSelectedAgent(hasSpecialist ? 'cost-financial' : 'support');
+      setSelectedAgent(hasCoordinator ? 'coordinator' : hasSpecialist ? 'cost-financial' : 'support');
     }
-  }, [paramAgent, billingLoading, hasSpecialist]);
+  }, [paramAgent, billingLoading, hasCoordinator, hasSpecialist]);
 
   const { data: conversations } = useListConversationsQuery({ orgId: orgId! }, { skip: !orgId });
   const [createConversation] = useCreateConversationMutation();
@@ -119,6 +125,7 @@ export const AIChatPage: React.FC = () => {
         const conv = await createConversation({
           orgId,
           agent: selectedAgent,
+          projectId: selectedProjectId || undefined,
           title: input.slice(0, 50),
         }).unwrap();
         convId = conv.id;
@@ -239,28 +246,50 @@ export const AIChatPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Agent selector */}
-          <select
-            aria-label="Select AI agent"
-            value={selectedAgent}
-            onChange={(e) => {
-              const next = e.target.value;
-              setSelectedAgent(next);
-              setActiveConversationId(null);
-              if (next === 'support') setSearchParams({ agent: 'support' });
-              else setSearchParams({ agent: next });
-            }}
-            className="border border-[var(--hairline-2)] bg-[var(--paper)] px-3 py-1.5 text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
-          >
-            {AGENTS.map((a) => {
-              const allowed = canUseAgent(a.id);
-              return (
-                <option key={a.id} value={a.id}>
-                  {allowed ? a.name : `${a.name} (Locked)`}
+          <div className="flex items-center gap-2">
+            {/* Project scope selector */}
+            <select
+              aria-label="Select project context"
+              value={selectedProjectId}
+              onChange={(e) => {
+                const nextProjectId = e.target.value;
+                setSelectedProjectId(nextProjectId);
+                activeConvRef.current = null;
+                setActiveConversationId(null);
+              }}
+              className="border border-[var(--hairline-2)] bg-[var(--paper)] px-3 py-1.5 text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none max-w-[200px]"
+            >
+              <option value="">All Projects (Workspace)</option>
+              {projectsList.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
                 </option>
-              );
-            })}
-          </select>
+              ))}
+            </select>
+
+            {/* Agent selector */}
+            <select
+              aria-label="Select AI agent"
+              value={selectedAgent}
+              onChange={(e) => {
+                const next = e.target.value;
+                setSelectedAgent(next);
+                setActiveConversationId(null);
+                if (next === 'support') setSearchParams({ agent: 'support' });
+                else setSearchParams({ agent: next });
+              }}
+              className="border border-[var(--hairline-2)] bg-[var(--paper)] px-3 py-1.5 text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+            >
+              {AGENTS.map((a) => {
+                const allowed = canUseAgent(a.id);
+                return (
+                  <option key={a.id} value={a.id}>
+                    {allowed ? a.name : `${a.name} (Locked)`}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
         </div>
 
         {/* Plan Lock Gate when user selects a locked agent */}

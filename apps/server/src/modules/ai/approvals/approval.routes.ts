@@ -3,7 +3,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { authenticate } from '../../auth/auth.middleware.js';
 import { organizationContext, requirePermission } from '../../rbac/permission.middleware.js';
 import { requireAiCapability } from '../../billing/feature-gate.middleware.js';
-import { handleGetApproval, handleApprove, handleReject } from './approval.handler.js';
+import { handleListApprovals, handleGetApproval, handleApprove, handleReject } from './approval.handler.js';
 import {
   getApprovalSchemaDoc,
   approveApprovalSchemaDoc,
@@ -13,6 +13,14 @@ import {
 export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.addHook('preHandler', authenticate);
   fastify.addHook('preHandler', organizationContext);
+
+  fastify.get(
+    '/:organizationId/ai/approvals',
+    {
+      preHandler: [requirePermission('ai.runs.read')],
+    },
+    handleListApprovals,
+  );
 
   fastify.get(
     '/:organizationId/ai/approvals/:approvalId',

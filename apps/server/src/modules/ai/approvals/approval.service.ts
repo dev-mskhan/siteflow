@@ -2,7 +2,7 @@ import { trace } from '@opentelemetry/api';
 import { withSpan } from '@siteflow/observability/server';
 import { getDb } from '../../../lib/db/index.js';
 import { writeOutboxEvent } from '../../../lib/outbox/outbox.service.js';
-import { ApprovalRepository } from './approval.repository.js';
+import { ApprovalRepository, type ApprovalWithContext, type ListApprovalsOptions } from './approval.repository.js';
 import { AgentRunRepository } from '../runs/agent-run.repository.js';
 import { AI_QUEUES } from '../ai.jobs.js';
 import { sendJob } from '../../../lib/queue/queue.js';
@@ -48,6 +48,10 @@ export class ApprovalService {
         approvedArgsHash: input.approvedArgsHash ?? null,
       });
     });
+  }
+
+  async listApprovals(opts: ListApprovalsOptions): Promise<ApprovalWithContext[]> {
+    return this.approvalRepo.listWithContext(opts);
   }
 
   async getApproval(id: string, organizationId: string): Promise<AgentApproval | undefined> {
