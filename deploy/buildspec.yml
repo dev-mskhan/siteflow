@@ -1,0 +1,33 @@
+version: 0.2
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+  build:
+    commands:
+      - |
+        set -e
+        TAG=$CODEBUILD_RESOLVED_SOURCE_VERSION
+        aws ecr get-login-password | docker login -u AWS --password-stdin ${ECR%/*}
+        docker build -f apps/server/Dockerfile -t $ECR:$TAG .
+        docker push $ECR:$TAG
+
+        npm ci
+        VITE_API_URL=/api/v1 npm run build
+        aws s3 sync apps/web/dist s3://$WEB_BUCKET --delete
+        aws cloudfront create-invalidation --distribution-id $CDN_ID --paths "/*"
+
+        cp infra/docker/postgres/init.sql deploy/init.sql
+        aws s3 sync deploy s3://$OPS_BUCKET/release
+        ID=$(aws ssm send-command --instance-ids $INSTANCE_ID --document-name AWS-RunShellScript \
+          --parameters "commands=['aws s3 sync s3://$OPS_BUCKET/release /opt/siteflow','bash /opt/siteflow/deploy.sh $ECR:$TAG']" \
+          --query Command.CommandId --output text)
+        while true; do
+          sleep 10
+          S=$(aws ssm get-command-invocation --command-id $ID --instance-id $INSTANCE_ID --query Status --output text)
+          case $S in
+            Success) break ;;
+            Pending|InProgress|Delayed) ;;
+            *) aws ssm get-command-invocation --command-id $ID --instance-id $INSTANCE_ID; exit 1 ;;
+          esac
+        done

@@ -1,0 +1,20 @@
+x-app: &app
+  image: ${APP_IMAGE}
+  env_file: .env
+  environment:
+    NODE_EXTRA_CA_CERTS: /certs/rds.pem
+  volumes: ["./rds.pem:/certs/rds.pem:ro"]
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+services:
+  server:
+    <<: *app
+    ports: ["80:3000"]
+  worker:
+    <<: *app
+    command: ["node", "apps/server/dist/worker.js"]
+  document-worker:
+    <<: *app
+    command: ["node", "apps/server/dist/document-worker.js"]
+    mem_limit: 768m

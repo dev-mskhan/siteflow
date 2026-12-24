@@ -313,7 +313,7 @@ export class EntitlementService {
 
   /**
    * Asserts that the organization's plan enables a specific boolean AI capability
-   * (e.g. `supportChat`, `specialistAgents`, `coordinatorRouting`, `voiceInput`,
+   * (e.g. `supportChat`, `specialistAgents`, `coordinatorRouting`,
    * `memoryAndLearning`, `bindingApprovals`, `apiRuns`).
    */
   async assertAiCapability(
@@ -349,8 +349,6 @@ export class EntitlementService {
           'Automatic multi-agent Coordinator routing requires the Professional or Enterprise plan.',
         apiRuns:
           'Direct API agent runs require the Professional or Enterprise plan.',
-        voiceInput:
-          'Voice input for AI agents requires the Professional or Enterprise plan.',
         memoryAndLearning:
           'Persistent AI memory and knowledge learning require the Professional or Enterprise plan.',
         bindingApprovals:
@@ -377,13 +375,13 @@ export class EntitlementService {
   /**
    * Authoritative admission check before creating a conversation or queuing an AI run.
    * Enforces agent tier restrictions (Trial = support only; Paid = 5 specialist agents),
-   * channel restrictions (voice/api), and per-org concurrent run caps.
+   * channel restrictions (api), and per-org concurrent run caps.
    */
   async assertCanStartAiRun(
     organizationId: string,
     opts: {
       agent: AgentName | string;
-      channel?: 'api' | 'chat' | 'voice';
+      channel?: 'api' | 'chat';
       trigger?: 'USER' | 'EVENT' | 'SCHEDULE' | 'AGENT';
       checkConcurrency?: boolean;
     },
@@ -455,19 +453,6 @@ export class EntitlementService {
     }
 
     // 2. Channel checks (skip internal coordinator -> specialist sub-runs)
-    if (channel === 'voice' && !limits.ai.voiceInput) {
-      throw new EntitlementError({
-        message: 'Voice AI input requires the Professional or Enterprise plan.',
-        entitlementCode: 'FEATURE_RESTRICTED',
-        metadata: {
-          feature: 'ai.voiceInput',
-          currentPlan: planId,
-          requiredPlan: 'professional',
-          upgradeUrl: `/organizations/${organizationId}/billing/checkout?planId=professional`,
-        },
-      });
-    }
-
     if (
       channel === 'api' &&
       trigger === 'USER' &&

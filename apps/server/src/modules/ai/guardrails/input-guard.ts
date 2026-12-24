@@ -44,7 +44,7 @@ export interface GuardedText {
  * - TRUSTED sources (e.g. system fields from the DB): skip scan, return as-is
  * - EXTERNAL sources (e.g. API responses from partners): scan, log flags, allow
  * - UNTRUSTED sources:
- *     - If opts?.hardBlock === true (e.g. uploaded documents, raw voice transcripts): scan and block
+ *     - If opts?.hardBlock === true (e.g. uploaded documents): scan and block
  *     - Otherwise (regular user chat/text): scan, flag, and wrap — do not block legitimate user phrasing
  *
  * @throws GuardrailBlockedError if trustLevel is UNTRUSTED and opts?.hardBlock is true and a pattern matches

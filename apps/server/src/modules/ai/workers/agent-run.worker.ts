@@ -143,7 +143,7 @@ export async function registerAgentRunWorkers(boss: PgBoss): Promise<void> {
               run.organizationId,
               result.output.summary ?? 'Run completed.',
               runId,
-              (run.channel as 'chat' | 'voice') ?? 'chat',
+              (run.channel as 'chat') ?? 'chat',
             );
           }
 
@@ -218,7 +218,7 @@ export async function registerAgentRunWorkers(boss: PgBoss): Promise<void> {
             run.organizationId,
             result.output.summary ?? 'Run completed.',
             runId,
-            (run.channel as 'chat' | 'voice') ?? 'chat',
+            (run.channel as 'chat') ?? 'chat',
           );
         }
 

@@ -6,7 +6,6 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import sensible from '@fastify/sensible';
 import cookie from '@fastify/cookie';
-import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
@@ -34,7 +33,7 @@ import { invoiceRoutes } from '../modules/billing/invoice.routes.js';
 import { lifecycleRoutes } from '../modules/billing/lifecycle.routes.js';
 import { webhookRoutes } from '../modules/billing/webhook.routes.js';
 import { platformRoutes } from '../modules/platform/platform.routes.js';
-import { agentRunRoutes, approvalRoutes, conversationRoutes, voiceRoutes, aiUsageRoutes } from '../modules/ai/index.js';
+import { agentRunRoutes, approvalRoutes, conversationRoutes, aiUsageRoutes } from '../modules/ai/index.js';
 import { contactRoutes } from '../modules/contact/contact.routes.js';
 
 /**
@@ -138,13 +137,6 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await app.register(cookie, {
     secret: cookieSigner,
-  });
-
-  await app.register(multipart, {
-    limits: {
-      fileSize: serverEnv.VOICE_MAX_FILE_BYTES,
-      files: 1,
-    },
   });
 
   // ─── OpenAPI / Swagger ──────────────────────────────────────────────────────
@@ -274,7 +266,6 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(approvalRoutes, { prefix: '/api/v1/organizations' });
   await app.register(aiUsageRoutes, { prefix: '/api/v1/organizations' });
   await app.register(conversationRoutes, { prefix: '/api/v1/organizations' });
-  await app.register(voiceRoutes, { prefix: '/api/v1/organizations' });
   await app.register(contactRoutes, { prefix: '/api/contact' });
 
   // ─── Realtime SSE Notifications ─────────────────────────────────────────────

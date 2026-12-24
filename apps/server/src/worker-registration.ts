@@ -12,7 +12,6 @@ import { registerStripeWebhookWorker } from './modules/billing/webhook.worker.js
 import { registerLifecycleWorker } from './modules/billing/lifecycle.worker.js';
 import {
   registerAgentRunWorkers,
-  registerAiTranscribeWorker,
   registerAiReaperWorker,
   registerIngestionWorker,
 } from './modules/ai/index.js';
@@ -36,7 +35,6 @@ export async function registerWorkers(boss: PgBoss): Promise<void> {
   await registerStripeWebhookWorker(boss);
   await registerLifecycleWorker(boss);
   await registerAgentRunWorkers(boss);
-  await registerAiTranscribeWorker(boss);
   await registerAiReaperWorker(boss);
   await registerIngestionWorker(boss);
   await registerMemoryCleanupWorker(boss);

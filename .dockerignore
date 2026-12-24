@@ -1,8 +1,6 @@
-.git
-.planning
-.env
-.env.*
-!.env.example
 **/node_modules
 **/dist
-**/.turbo
+**/.env*
+**/*.tfstate*
+**/.terraform
+.git

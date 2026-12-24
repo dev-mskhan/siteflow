@@ -23,7 +23,7 @@ export interface SendMessageInput {
   conversationId: string;
   content: string;
   userId: string;
-  channel?: 'chat' | 'voice';
+  channel?: 'chat';
 }
 
 export class ConversationService {
@@ -123,7 +123,7 @@ export class ConversationService {
     organizationId: string,
     content: string,
     runId: string,
-    channel: 'chat' | 'voice' = 'chat',
+    channel: 'chat' = 'chat',
   ): Promise<AgentMessage> {
     return this.repo.createMessage({
       conversationId,

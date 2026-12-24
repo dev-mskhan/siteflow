@@ -69,7 +69,7 @@ export function requirePlanFeature(feature: keyof PlanLimits['features']) {
 /**
  * AI capability gate middleware factory.
  * Checks plan-level AI capabilities (`supportChat`, `specialistAgents`, `coordinatorRouting`,
- * `apiRuns`, `voiceInput`, `memoryAndLearning`, `bindingApprovals`).
+ * `apiRuns`, `memoryAndLearning`, `bindingApprovals`).
  */
 export function requireAiCapability(capability: BooleanAiCapability) {
   return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {

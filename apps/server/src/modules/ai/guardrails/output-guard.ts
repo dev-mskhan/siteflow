@@ -55,14 +55,25 @@ export function checkNumberProvenance(
 ): ProvenanceWarning[] {
   const warnings: ProvenanceWarning[] = [];
 
-  // Flatten all tool result summaries into a single string for fast lookup
+  // Flatten all tool result summaries into a single string for fast lookup,
+  // and record array lengths (e.g. 0 for empty lists) just like enforceFigureProvenance.
   const resultBlob = JSON.stringify(toolResultSummaries);
+  const arrayLengths = new Set<number>();
+  const collectLengths = (val: unknown): void => {
+    if (Array.isArray(val)) {
+      arrayLengths.add(val.length);
+      val.forEach(collectLengths);
+    } else if (val !== null && typeof val === 'object') {
+      Object.values(val as Record<string, unknown>).forEach(collectLengths);
+    }
+  };
+  collectLengths(toolResultSummaries);
 
   function walk(node: unknown, path: string): void {
     if (node === null || node === undefined) return;
     if (typeof node === 'number') {
-      // Check if this number appears somewhere in the tool results
-      if (!resultBlob.includes(String(node))) {
+      // Check if this number appears somewhere in the tool results or matches an array length
+      if (!resultBlob.includes(String(node)) && !arrayLengths.has(node)) {
         warnings.push({ path, value: node });
       }
       return;

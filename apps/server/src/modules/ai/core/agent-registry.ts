@@ -53,7 +53,7 @@ export interface AgentManifest {
   allowedTools: string[];
   tier: ModelTier;
   limitOverrides?: Partial<RunLimits>;
-  supportedChannels: Array<'api' | 'chat' | 'voice'>;
+  supportedChannels: Array<'api' | 'chat'>;
 }
 
 const REGISTRY = new Map<AgentName, AgentManifest>();
@@ -131,7 +131,7 @@ registerAgent({
   outputSchema: z.any(),
   allowedTools: [],
   tier: 'cheap',
-  supportedChannels: ['api', 'chat', 'voice'],
+  supportedChannels: ['api', 'chat'],
 });
 
 registerAgent({

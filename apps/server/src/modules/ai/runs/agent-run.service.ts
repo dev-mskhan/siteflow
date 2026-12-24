@@ -21,7 +21,7 @@ export interface StartRunInput {
   agent: AgentName;
   trigger?: AgentRunTrigger;
   triggerRef?: string;
-  channel?: 'api' | 'chat' | 'voice';
+  channel?: 'api' | 'chat';
   conversationId?: string;
   parentRunId?: string; // For sub-runs created by coordinator or other agents
   correlationId?: string;

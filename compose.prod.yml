@@ -1,0 +1,42 @@
+x-app: &app
+  image: ${APP_IMAGE}
+  env_file: .env
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+services:
+  server:
+    <<: *app
+    ports: ["80:3000"]
+  worker:
+    <<: *app
+    command: ["node", "apps/server/dist/worker.js"]
+  document-worker:
+    <<: *app
+    command: ["node", "apps/server/dist/document-worker.js"]
+    mem_limit: 768m
+  postgres:
+    image: pgvector/pgvector:pg17
+    env_file: .env
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U siteflow -d siteflow"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+  redis:
+    image: redis:alpine
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    volumes: [redis:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+
+volumes: { pg: {}, redis: {} }

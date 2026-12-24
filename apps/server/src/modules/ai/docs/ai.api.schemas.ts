@@ -74,7 +74,7 @@ export const startRunSchemaDoc = {
     properties: {
       agent: { type: 'string', description: 'Registered agent name (e.g. cost-financial, echo)' },
       projectId: { type: 'string', nullable: true },
-      channel: { type: 'string', enum: ['api', 'chat', 'voice'], default: 'api' },
+      channel: { type: 'string', enum: ['api', 'chat'], default: 'api' },
       conversationId: { type: 'string', nullable: true },
       parentRunId: { type: 'string', nullable: true },
       input: { type: 'object', additionalProperties: true },
@@ -375,27 +375,3 @@ export const listMessagesSchemaDoc = {
   },
 } as const;
 
-export const voiceMessageSchemaDoc = {
-  tags: ['ai-conversations'],
-  summary: 'Upload voice audio for transcription and AI reply',
-  description: 'Accepts multipart/form-data audio, transcribes via STT (Whisper), guards transcript, and posts to conversation.',
-  security: sec,
-  params: conversationParams,
-  response: {
-    201: {
-      description: 'Audio transcribed and run initiated',
-      type: 'object',
-      properties: {
-        success: { type: 'boolean', enum: [true] },
-        data: {
-          type: 'object',
-          properties: {
-            transcript: { type: 'string' },
-            runId: { type: 'string' },
-          },
-        },
-      },
-    },
-    ...stdResponses,
-  },
-} as const;

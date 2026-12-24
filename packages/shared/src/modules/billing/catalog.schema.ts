@@ -35,8 +35,6 @@ export const PlanAiEntitlementsSchema = z.object({
   coordinatorRouting: z.boolean(),
   /** Direct async API runs (POST /ai/runs) */
   apiRuns: z.boolean(),
-  /** Voice message transcription channel */
-  voiceInput: z.boolean(),
   /** Persistent org AI memory & OKF knowledge proposals */
   memoryAndLearning: z.boolean(),
   /** Binding tool calls & human-in-the-loop approval workflows */
@@ -165,7 +163,6 @@ export const APPROVED_LIMITS: Record<PlanId, PlanLimits> = {
       specialistAgents: false,
       coordinatorRouting: false,
       apiRuns: false,
-      voiceInput: false,
       memoryAndLearning: false,
       bindingApprovals: false,
       maxModelTier: 'cheap',
@@ -198,7 +195,6 @@ export const APPROVED_LIMITS: Record<PlanId, PlanLimits> = {
       specialistAgents: true,
       coordinatorRouting: false,
       apiRuns: false,
-      voiceInput: false,
       memoryAndLearning: false,
       bindingApprovals: false,
       maxModelTier: 'cheap',
@@ -231,7 +227,6 @@ export const APPROVED_LIMITS: Record<PlanId, PlanLimits> = {
       specialistAgents: true,
       coordinatorRouting: true,
       apiRuns: true,
-      voiceInput: true,
       memoryAndLearning: true,
       bindingApprovals: true,
       maxModelTier: 'balanced',
@@ -264,7 +259,6 @@ export const APPROVED_LIMITS: Record<PlanId, PlanLimits> = {
       specialistAgents: true,
       coordinatorRouting: true,
       apiRuns: true,
-      voiceInput: true,
       memoryAndLearning: true,
       bindingApprovals: true,
       maxModelTier: 'strong',
