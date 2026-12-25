@@ -304,7 +304,7 @@ registerTool({
   argsSchema: z.object({
     pagePath: z
       .string()
-      .regex(/^[a-z0-9\/-]+$/)
+      .regex(/^[a-z0-9/-]+$/)
       .describe('Path for the page (e.g., "corrections/cost-code-naming"). Use lowercase, hyphens, slashes only.'),
     title: z.string().max(200).describe('Brief title for the knowledge page'),
     content: z.string().max(5000).describe('Markdown content explaining the correction'),
@@ -315,7 +315,7 @@ registerTool({
       timestamp: z.string(),
     }).describe('Context about what was corrected'),
   }),
-  riskTier: 'WRITE',
+  riskTier: 'DRAFT',
   requiredPermission: 'okf:propose', // Auto-granted to agents
   async execute({ pagePath, title, content, correctionContext }, ctx) {
     const okfService = new OkfService();

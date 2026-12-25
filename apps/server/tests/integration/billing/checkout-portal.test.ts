@@ -27,7 +27,7 @@ describe('SaaS Billing — Hosted Checkout (10-12)', () => {
 
   async function createOrganization() {
     const { user: admin, token } = await createVerifiedUser();
-    const { orgId, roleMap } = await createOrgWithAdmin(app, token);
+    const { orgId, roleMap } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
     return { admin, token, orgId, roleMap };
   }
 
@@ -234,7 +234,7 @@ describe('SaaS Billing — Restricted Customer Portal (10-13)', () => {
 
   async function createOrganization() {
     const { user: admin, token } = await createVerifiedUser();
-    const { orgId, roleMap } = await createOrgWithAdmin(app, token);
+    const { orgId, roleMap } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
     return { admin, token, orgId, roleMap };
   }
 

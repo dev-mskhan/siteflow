@@ -124,9 +124,8 @@ registerTool({
         organizationId: ctx.organizationId,
         projectId: args.projectId,
         requestNumber,
-        requestedById: ctx.userId,
         status: 'DRAFT',
-        priority: args.priority as 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL',
+        priority: args.priority === 'CRITICAL' ? 'URGENT' : args.priority,
         notes: args.justification,
         deliveryLocation: args.deliveryLocation ?? null,
       });
@@ -140,7 +139,7 @@ registerTool({
           materialId: item.materialId,
           description: item.description,
           quantity: item.quantity.toString(),
-          unit: item.unit,
+          unitCode: item.unit,
           requiredByDate: item.requiredByDate ?? null,
         });
       }

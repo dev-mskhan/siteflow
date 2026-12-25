@@ -191,7 +191,7 @@ export function getTagsForEvent(
 
   // ── Quality events ─────────────────────────────────────────────────────────
   if (type.startsWith('quality.')) {
-    tags.push({ type: 'Quality', id: projectId ?? 'LIST' });
+    tags.push({ type: 'QualityInspection', id: projectId ?? 'LIST' });
   }
 
   // ── Compliance events ──────────────────────────────────────────────────────

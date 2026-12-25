@@ -42,18 +42,31 @@ export function AIUsageChart({ days = 30, className = '' }: AIUsageChartProps) {
   );
 
   const chartData = useMemo(() => {
-    if (!history?.dailyUsage) return [];
+    if (!history?.history) return [];
 
-    return history.dailyUsage.map((day) => ({
-      date: new Date(day.usageDate).toLocaleDateString('en-US', {
+    return history.history.map((day) => ({
+      date: new Date(day.date).toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
       }),
-      productionTokens: day.productionTokens,
-      trialTokens: day.trialTokens,
+      productionTokens: day.totalTokens,
+      trialTokens: 0,
       totalTokens: day.totalTokens,
     }));
   }, [history]);
+
+  const summary = useMemo(
+    () =>
+      chartData.reduce(
+        (acc, d) => ({
+          totalTokens: acc.totalTokens + d.totalTokens,
+          productionTokens: acc.productionTokens + d.productionTokens,
+          trialTokens: acc.trialTokens + d.trialTokens,
+        }),
+        { totalTokens: 0, productionTokens: 0, trialTokens: 0 },
+      ),
+    [chartData],
+  );
 
   const maxTokens = useMemo(() => {
     if (!chartData.length) return 0;
@@ -184,19 +197,19 @@ export function AIUsageChart({ days = 30, className = '' }: AIUsageChartProps) {
           <div>
             <p className="text-xs text-gray-500">Total Used</p>
             <p className="mt-1 text-lg font-semibold text-gray-900">
-              {history.summary.totalTokens.toLocaleString()}
+              {summary.totalTokens.toLocaleString()}
             </p>
           </div>
           <div>
             <p className="text-xs text-gray-500">Production</p>
             <p className="mt-1 text-lg font-semibold text-blue-600">
-              {history.summary.productionTokens.toLocaleString()}
+              {summary.productionTokens.toLocaleString()}
             </p>
           </div>
           <div>
             <p className="text-xs text-gray-500">Trial</p>
             <p className="mt-1 text-lg font-semibold text-purple-600">
-              {history.summary.trialTokens.toLocaleString()}
+              {summary.trialTokens.toLocaleString()}
             </p>
           </div>
         </div>

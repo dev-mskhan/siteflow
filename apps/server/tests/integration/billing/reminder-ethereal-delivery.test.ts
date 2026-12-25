@@ -22,7 +22,7 @@ afterAll(async () => {
 
 async function createPastDueOrg() {
   const { token, user } = await createVerifiedUser();
-  const { orgId } = await createOrgWithAdmin(app, token);
+  const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
   await getDb().execute(sql`
     INSERT INTO app.saas_subscriptions (
       id, organization_id, plan_id, price_version_id, interval, status,

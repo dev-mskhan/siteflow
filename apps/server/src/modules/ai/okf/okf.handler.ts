@@ -28,7 +28,7 @@ export async function handleGetPage(req: FastifyRequest, reply: FastifyReply) {
 export async function handleApprovePage(req: FastifyRequest, reply: FastifyReply) {
   const { organizationId, pageId } = req.params as { organizationId: string; pageId: string };
   const { approvalNotes } = req.body as { approvalNotes?: string };
-  const userId = req.user!.id;
+  const userId = req.user!.sub;
 
   const page = await okfService.approvePage(pageId, organizationId, userId, approvalNotes);
 
@@ -38,7 +38,7 @@ export async function handleApprovePage(req: FastifyRequest, reply: FastifyReply
 export async function handleRejectPage(req: FastifyRequest, reply: FastifyReply) {
   const { organizationId, pageId } = req.params as { organizationId: string; pageId: string };
   const { approvalNotes } = req.body as { approvalNotes?: string };
-  const userId = req.user!.id;
+  const userId = req.user!.sub;
 
   const page = await okfService.rejectPage(pageId, organizationId, userId, approvalNotes);
 

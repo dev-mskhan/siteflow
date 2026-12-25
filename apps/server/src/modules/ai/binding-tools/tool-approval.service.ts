@@ -2,6 +2,7 @@
 import { getDb } from '../../../lib/db/index.js';
 import { toolApprovals, type NewToolApproval, type ToolApproval } from '@siteflow/database/schema';
 import { eq, and } from 'drizzle-orm';
+import { generateId } from '../../../lib/id.js';
 
 export class ToolApprovalService {
   async requestApproval(data: {
@@ -17,6 +18,7 @@ export class ToolApprovalService {
     expiresAt.setHours(expiresAt.getHours() + 24); // 24h expiry
 
     const newApproval: NewToolApproval = {
+      id: generateId(),
       ...data,
       status: 'PENDING',
       expiresAt,

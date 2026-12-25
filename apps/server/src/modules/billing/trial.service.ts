@@ -67,8 +67,7 @@ export class TrialService {
     },
     tx?: any
   ): Promise<{ trial: TrialDTO; isNew: boolean }> {
-    const db = tx ?? getDb();
-    const tier = 'Trial';
+    const db: ReturnType<typeof getDb> = tx ?? getDb();
     const durationDays = params.durationDays ?? 14;
 
     try {

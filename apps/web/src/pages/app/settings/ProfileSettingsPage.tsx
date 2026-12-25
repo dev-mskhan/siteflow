@@ -55,7 +55,17 @@ const optionalCountry = z
 const profileSchema = z.object({
   legalName: z.string().max(200, 'Maximum 200 characters'),
   businessName: z.string().max(200, 'Maximum 200 characters'),
-  businessType: z.string(),
+  businessType: z
+    .enum([
+      'GENERAL_CONTRACTOR',
+      'SUBCONTRACTOR',
+      'SPECIALTY_CONTRACTOR',
+      'DESIGN_BUILD',
+      'DEVELOPER',
+      'CONSULTANT',
+      'OTHER',
+    ])
+    .or(z.literal('')),
   registrationNumber: z.string().max(100, 'Maximum 100 characters'),
   taxIdentificationNumber: z.string().max(100, 'Maximum 100 characters'),
   primaryEmail: optionalEmail,

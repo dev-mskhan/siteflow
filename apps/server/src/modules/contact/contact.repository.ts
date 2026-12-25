@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, gte } from 'drizzle-orm';
 import { getDb } from '../../lib/db/index.js';
 import { contactRequests, type NewContactRequest, type ContactRequest } from '@siteflow/database';
 import { createLogger } from '@siteflow/observability/server';
@@ -83,7 +83,7 @@ export class ContactRepository {
     const [recent] = await this.db
       .select({ id: contactRequests.id })
       .from(contactRequests)
-      .where(eq(contactRequests.workEmail, email))
+      .where(and(eq(contactRequests.workEmail, email), gte(contactRequests.createdAt, cutoff)))
       .limit(1);
 
     return !!recent;

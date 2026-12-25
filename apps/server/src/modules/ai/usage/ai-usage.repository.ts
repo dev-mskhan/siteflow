@@ -9,7 +9,6 @@ import {
   agentUsageDaily as realAgentUsageDaily,
   aiUsageDaily as agentUsageDaily,
   type AiUsageDaily as AgentUsageDaily,
-  type NewAiUsageDaily as NewAgentUsageDaily,
 } from '@siteflow/database/schema';
 import { createLogger } from '@siteflow/observability/server';
 import { Decimal } from 'decimal.js';
@@ -144,7 +143,7 @@ export class AiUsageRepository {
       RETURNING *
     `);
 
-    return result.rows[0]!;
+    return result[0]!;
   }
 
   // ── Get Monthly Usage (for Rate Limiting) ────────────────────────────────

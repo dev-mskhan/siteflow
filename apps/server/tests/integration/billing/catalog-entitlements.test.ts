@@ -111,7 +111,7 @@ describe('SaaS Billing — Catalog & Subscription Entitlements Integration (10-0
   describe('Test 3: Historical subscription records preserved, one-current-subscription enforced', () => {
     it('creates initial subscription and persists it as current with history', async () => {
       const { user: admin, token: adminToken } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, adminToken);
+      const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
       // Create an initial subscription via catalogService
       const result = await catalogService.createSubscription({
@@ -155,7 +155,7 @@ describe('SaaS Billing — Catalog & Subscription Entitlements Integration (10-0
 
     it('enforces one-current-subscription invariant when plan changes', async () => {
       const { user: admin, token: adminToken } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, adminToken);
+      const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
       // Create initial subscription
       await catalogService.createSubscription({
@@ -217,7 +217,7 @@ describe('SaaS Billing — Catalog & Subscription Entitlements Integration (10-0
 
     it('preserves historical v1 price version after plan change — grandfathering invariant', async () => {
       const { user: admin, token: adminToken } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, adminToken);
+      const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
       // Create initial subscription with starter v1
       await catalogService.createSubscription({
@@ -295,7 +295,7 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
   describe('Test 1: Active-projects limit enforced atomically at ProjectService.createProject', () => {
     it('allows project creation up to the Starter limit (3 projects) then blocks on the 4th', async () => {
       const { user: admin, token: adminToken } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, adminToken);
+      const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
       // Provision trial (Professional limits) then downgrade to Starter via catalog subscription
       await catalogService.createSubscription({
@@ -329,7 +329,7 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
 
     it('does not block project creation for Professional plan (15 project limit)', async () => {
       const { user: admin, token: adminToken } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, adminToken);
+      const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
       await catalogService.createSubscription({
         organizationId: orgId,
@@ -352,7 +352,7 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
 
     it('blocks project creation when there is no subscription or trial (NO_ENTITLEMENT)', async () => {
       const { token: adminToken } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, adminToken);
+      const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
       // No subscription and no trial provisioned for this org
       // The org creation itself adds admin as member but doesn't start a trial
 
@@ -369,7 +369,7 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
 
     it('allows project creation during an active trial (Professional limits apply — D-01)', async () => {
       const { token: adminToken } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, adminToken);
+      const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
       // Start the trial
       await app.inject({
@@ -394,7 +394,7 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
   describe('Test 2: Concurrent project creation does not exceed approved limit', () => {
     it('concurrent requests do not exceed the Starter project limit (3)', async () => {
       const { user: admin, token: adminToken } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, adminToken);
+      const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
       await catalogService.createSubscription({
         organizationId: orgId,
@@ -428,10 +428,10 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
   describe('Test 3: Cross-tenant capacity isolation', () => {
     it('entitlement counts are scoped per organization — one org exhausting limit does not affect another', async () => {
       const { user: adminA, token: tokenA } = await createVerifiedUser();
-      const { orgId: orgIdA } = await createOrgWithAdmin(app, tokenA);
+      const { orgId: orgIdA } = await createOrgWithAdmin(app, tokenA, undefined, { withSubscription: false });
 
       const { user: adminB, token: tokenB } = await createVerifiedUser();
-      const { orgId: orgIdB } = await createOrgWithAdmin(app, tokenB);
+      const { orgId: orgIdB } = await createOrgWithAdmin(app, tokenB, undefined, { withSubscription: false });
 
       // Give both orgs Starter subscriptions
       await catalogService.createSubscription({ organizationId: orgIdA, planId: 'starter', interval: 'month', actorId: adminA.id });
@@ -473,7 +473,7 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
   describe('Test 4: Transaction rollback on limit violation', () => {
     it('entitlement gate blocks the entire transaction — no partial project row created', async () => {
       const { user: admin, token: adminToken } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, adminToken);
+      const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
       await catalogService.createSubscription({
         organizationId: orgId,
@@ -520,7 +520,7 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
     describe('Organization-user limit enforced at invitation boundaries', () => {
       async function createStarterOrganizationWithNineMembers() {
         const { user: admin, token } = await createVerifiedUser();
-        const { orgId, roleMap } = await createOrgWithAdmin(app, token);
+        const { orgId, roleMap } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
         await catalogService.createSubscription({
           organizationId: orgId,
           planId: 'starter',
@@ -581,7 +581,7 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
         expect(stillOverLimit.json().error.code).toBe('LIMIT_EXCEEDED');
 
         const { user: otherAdmin, token: otherToken } = await createVerifiedUser();
-        const { orgId: otherOrgId, roleMap: otherRoleMap } = await createOrgWithAdmin(app, otherToken);
+        const { orgId: otherOrgId, roleMap: otherRoleMap } = await createOrgWithAdmin(app, otherToken, undefined, { withSubscription: false });
         await catalogService.createSubscription({
           organizationId: otherOrgId,
           planId: 'starter',
@@ -630,7 +630,7 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
   describe('Test 5: Feature gate enforcement (requirePlanFeature middleware)', () => {
     it('allows Trial plan to access all gated features', async () => {
       const { token: adminToken } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, adminToken);
+      const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
       // Start trial
       await app.inject({
@@ -691,7 +691,7 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
 
     it('blocks Starter plan from commercial/reporting features while allowing 5 specialist AI agents in chat', async () => {
       const { token: adminToken } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, adminToken);
+      const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
       await catalogService.createSubscription({
         organizationId: orgId,
@@ -745,7 +745,7 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
     it('allows Professional and Enterprise plans to access all gated features', async () => {
       for (const planId of ['professional', 'enterprise'] as const) {
         const { token: adminToken } = await createVerifiedUser();
-        const { orgId } = await createOrgWithAdmin(app, adminToken);
+        const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
         await catalogService.createSubscription({
           organizationId: orgId,
@@ -793,7 +793,7 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
   describe('Test 6: Trial plan returns trial limits, not Professional limits', () => {
     it('returns trial limits (2 projects, 5 members) during active trial', async () => {
       const { token: adminToken } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, adminToken);
+      const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
       // Start trial
       await app.inject({
@@ -820,7 +820,7 @@ describe('SaaS Billing — Entitlement Enforcement Integration (10-11)', () => {
 
     it('blocks 3rd project creation on Trial (limit: 2)', async () => {
       const { token: adminToken } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, adminToken);
+      const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
       await app.inject({
         method: 'POST',

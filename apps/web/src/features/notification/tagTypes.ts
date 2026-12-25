@@ -21,7 +21,7 @@ export interface NotificationTag {
     | 'Project'
     | 'AgentRun'
     | 'Member'
-    | 'Quality'
+    | 'QualityInspection'
     | 'Compliance';
   id: string | number;
 }

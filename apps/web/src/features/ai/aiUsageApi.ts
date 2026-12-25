@@ -62,8 +62,6 @@ export const aiUsageApi = baseApi.injectEndpoints({
         }
         return response.data.usage;
       },
-      // Refetch every 30 seconds when component is mounted
-      pollingInterval: 30000,
       // Provide tags for invalidation
       providesTags: (result, error, { organizationId }) => [
         { type: 'AIUsage' as const, id: organizationId },

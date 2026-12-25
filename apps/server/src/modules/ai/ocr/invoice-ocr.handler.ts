@@ -5,10 +5,6 @@ import { InvoiceOcrService } from './invoice-ocr.service.js';
 const ocrService = new InvoiceOcrService();
 
 export async function handleExtractInvoice(req: FastifyRequest, reply: FastifyReply) {
-  const { organizationId, projectId } = req.params as {
-    organizationId: string;
-    projectId: string;
-  };
   const { imageBase64, matchPo } = req.body as {
     imageBase64: string;
     matchPo?: boolean;

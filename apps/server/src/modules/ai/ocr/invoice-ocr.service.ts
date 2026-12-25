@@ -1,9 +1,7 @@
 // apps/server/src/modules/ai/ocr/invoice-ocr.service.ts
-import OpenAI from 'openai';
 import { z } from 'zod';
-import { env } from '@siteflow/env/server';
-
-const openai = new OpenAI({ apiKey: env.OPENAI_API_KEY });
+import { HumanMessage } from '@langchain/core/messages';
+import { createModel } from '../graph/model-factory.js';
 
 export const InvoiceExtractionSchema = z.object({
   invoiceNumber: z.string(),
@@ -32,52 +30,24 @@ export type InvoiceExtraction = z.infer<typeof InvoiceExtractionSchema>;
 
 export class InvoiceOcrService {
   async extractInvoice(imageBase64: string): Promise<InvoiceExtraction> {
-    const prompt = `Extract invoice information from this image. Return JSON with:
-- invoiceNumber (string)
-- invoiceDate (YYYY-MM-DD)
-- dueDate (YYYY-MM-DD, optional)
-- vendorName (string)
-- vendorAddress (string, optional)
-- totalAmount (number)
-- currency (string, default USD)
-- taxAmount (number, optional)
-- lineItems (array of {description, quantity, unitPrice, amount}, optional)
-- poNumber (string, optional if mentioned)
-- confidence (0-1, your confidence in extraction accuracy)
+    const model = createModel('cheap', { temperature: 0 });
+    const structured = model.withStructuredOutput(InvoiceExtractionSchema);
 
-Return ONLY valid JSON, no markdown formatting.`;
+    const prompt = `Extract invoice information from this image. Populate every field you can read from the document. Set confidence to a value between 0 and 1 reflecting how certain you are.`;
 
-    const response = await openai.chat.completions.create({
-      model: 'gpt-4o-mini',
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: prompt },
-            {
-              type: 'image_url',
-              image_url: { url: `data:image/jpeg;base64,${imageBase64}` },
-            },
-          ],
-        },
-      ],
-      max_tokens: 1000,
-      temperature: 0,
-    });
+    const result = await structured.invoke([
+      new HumanMessage({
+        content: [
+          { type: 'text', text: prompt },
+          {
+            type: 'image_url',
+            image_url: { url: `data:image/jpeg;base64,${imageBase64}` },
+          },
+        ],
+      }),
+    ]);
 
-    const content = response.choices[0]?.message?.content;
-    if (!content) {
-      throw new Error('No response from OpenAI Vision API');
-    }
-
-    // Parse JSON response
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      throw new Error('Could not extract JSON from response');
-    }
-
-    const parsed = JSON.parse(jsonMatch[0]);
-    return InvoiceExtractionSchema.parse(parsed);
+    return InvoiceExtractionSchema.parse(result);
   }
 
   async matchPurchaseOrder(
@@ -122,7 +92,7 @@ Return ONLY valid JSON, no markdown formatting.`;
     const vendorMatch =
       po.vendorName.toLowerCase().trim() === extraction.vendorName.toLowerCase().trim();
     const amountDiff = Math.abs(po.totalAmount - extraction.totalAmount);
-    const amountMatch = amountDiff < 0.01; // Within 1 cent
+    const amountMatch = amountDiff < 0.01;
 
     const requiresReview = !vendorMatch || !amountMatch || extraction.confidence < 0.85;
     const reviewReason = !vendorMatch

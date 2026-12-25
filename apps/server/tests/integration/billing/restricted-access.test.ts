@@ -23,7 +23,7 @@ describe('SaaS Billing — Restricted-access enforcement (10-19)', () => {
 
   it('allows project update while subscription is ACTIVE and blocks it once RESTRICTED', async () => {
     const { user: admin, token } = await createVerifiedUser();
-    const { orgId } = await createOrgWithAdmin(app, token);
+    const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
     await catalogService.createSubscription({
       organizationId: orgId,
       planId: 'starter',

@@ -56,7 +56,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
   describe('POST /:organizationId/billing/subscription/cancel', () => {
     it('admin schedules cancel at period end; provider called once; local state, history, and audit written', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       const subId = `sub_${Date.now()}_a`;
       const seeded = await seedSubscription(orgId, admin.id, subId);
       const spy = mockProvider();
@@ -111,7 +111,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('repeated cancel is idempotent: no second provider call, no duplicate history or audit', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       const seeded = await seedSubscription(orgId, admin.id, `sub_${Date.now()}_b`);
       const spy = mockProvider();
       const url = `/api/v1/organizations/${orgId}/billing/subscription/cancel`;
@@ -133,7 +133,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('provider failure leaves local state unchanged', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       await seedSubscription(orgId, admin.id, `sub_${Date.now()}_c`);
       vi.spyOn(stripeAdapter, 'updateSubscription').mockRejectedValue(new Error('provider down'));
 
@@ -150,7 +150,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('non-billing member is denied (403) and no provider call occurs', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId, roleMap } = await createOrgWithAdmin(app, token);
+      const { orgId, roleMap } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       await seedSubscription(orgId, admin.id, `sub_${Date.now()}_d`);
       const spy = mockProvider();
 
@@ -169,7 +169,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('unauthenticated request is rejected (401)', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       const spy = mockProvider();
 
       const res = await app.inject({
@@ -183,11 +183,11 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('admin of another organization is denied (403) — tenant isolation', async () => {
       const { user: adminA, token: tokenA } = await createVerifiedUser();
-      const { orgId: orgA } = await createOrgWithAdmin(app, tokenA);
+      const { orgId: orgA } = await createOrgWithAdmin(app, tokenA, undefined, { withSubscription: false });
       await seedSubscription(orgA, adminA.id, `sub_${Date.now()}_e`);
 
       const { token: tokenB } = await createVerifiedUser();
-      await createOrgWithAdmin(app, tokenB);
+      await createOrgWithAdmin(app, tokenB, undefined, { withSubscription: false });
       const spy = mockProvider();
 
       const res = await app.inject({
@@ -202,7 +202,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('returns 404 when the organization has no current subscription', async () => {
       const { token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       const spy = mockProvider();
 
       const res = await app.inject({
@@ -230,7 +230,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
   describe('POST /:organizationId/billing/subscription/downgrade', () => {
     it('admin schedules a lower plan for period end; access tier and period unchanged; provider repriced without proration', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       const subId = `sub_${Date.now()}_dg1`;
       const seeded = await catalogService.createSubscription({
         organizationId: orgId,
@@ -299,7 +299,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('repeated downgrade to the same plan is idempotent with no provider call', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       await catalogService.createSubscription({
         organizationId: orgId,
         planId: 'professional',
@@ -333,7 +333,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('rejects a target that is not a lower price (409) with no provider call', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       await seedSubscription(orgId, admin.id, `sub_${Date.now()}_dg3`);
       const spy = mockProvider();
 
@@ -350,7 +350,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('provider failure leaves local scheduled plan unchanged', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       await catalogService.createSubscription({
         organizationId: orgId,
         planId: 'professional',
@@ -376,7 +376,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('non-billing member is denied (403) with no provider call', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId, roleMap } = await createOrgWithAdmin(app, token);
+      const { orgId, roleMap } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       await catalogService.createSubscription({
         organizationId: orgId,
         planId: 'professional',
@@ -402,7 +402,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('unauthenticated request is rejected (401)', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       const res = await app.inject({
         method: 'POST',
         url: lifecycleUrl(orgId, 'downgrade'),
@@ -414,7 +414,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('admin of another organization is denied (403) — tenant isolation', async () => {
       const { user: adminA, token: tokenA } = await createVerifiedUser();
-      const { orgId: orgA } = await createOrgWithAdmin(app, tokenA);
+      const { orgId: orgA } = await createOrgWithAdmin(app, tokenA, undefined, { withSubscription: false });
       await catalogService.createSubscription({
         organizationId: orgA,
         planId: 'professional',
@@ -424,7 +424,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
         stripeSubscriptionId: `sub_${Date.now()}_dg6`,
       });
       const { token: tokenB } = await createVerifiedUser();
-      await createOrgWithAdmin(app, tokenB);
+      await createOrgWithAdmin(app, tokenB, undefined, { withSubscription: false });
       const spy = mockProvider();
 
       const res = await app.inject({
@@ -442,7 +442,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
   describe('POST /:organizationId/billing/subscription/upgrade', () => {
     it('admin upgrades immediately with proration; plan and price updated in place; provider called once', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       const subId = `sub_${Date.now()}_ug1`;
       const seeded = await seedSubscription(orgId, admin.id, subId);
       mockSubscriptionRetrieve();
@@ -489,7 +489,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('rejects a target that is not a higher price (409) with no provider call', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       await seedSubscription(orgId, admin.id, `sub_${Date.now()}_ug2`, 'professional');
       const spy = mockProvider();
 
@@ -506,7 +506,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('rejects upgrade while a cancellation is scheduled (409)', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       await seedSubscription(orgId, admin.id, `sub_${Date.now()}_ug3`);
       const spy = mockProvider();
       await app.inject({
@@ -529,7 +529,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('provider failure leaves the local plan unchanged', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       await seedSubscription(orgId, admin.id, `sub_${Date.now()}_ug4`);
       mockSubscriptionRetrieve();
       vi.spyOn(stripeAdapter, 'updateSubscription').mockRejectedValue(new Error('provider down'));
@@ -548,7 +548,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('non-billing member is denied (403) and unauthenticated is rejected (401)', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId, roleMap } = await createOrgWithAdmin(app, token);
+      const { orgId, roleMap } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       await seedSubscription(orgId, admin.id, `sub_${Date.now()}_ug5`);
       const spy = mockProvider();
       const { user: member, token: memberToken } = await createVerifiedUser();
@@ -575,7 +575,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
   describe('POST /:organizationId/billing/subscription/pause', () => {
     it('fails safely (409) because pause is not approved policy; no provider call', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       await seedSubscription(orgId, admin.id, `sub_${Date.now()}_ps1`);
       const spy = mockProvider();
 
@@ -594,7 +594,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
   describe('POST /:organizationId/billing/subscription/reactivate', () => {
     it('admin undoes a scheduled cancellation within the period; provider and local state cleared', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       const subId = `sub_${Date.now()}_ra1`;
       const seeded = await seedSubscription(orgId, admin.id, subId);
       const spy = mockProvider();
@@ -636,7 +636,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('is an idempotent no-op when no cancellation is scheduled; no provider call', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId } = await createOrgWithAdmin(app, token);
+      const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       await seedSubscription(orgId, admin.id, `sub_${Date.now()}_ra2`);
       const spy = mockProvider();
 
@@ -653,7 +653,7 @@ describe('SaaS Billing — Subscription Lifecycle Routes (10-18)', () => {
 
     it('non-billing member is denied (403) with no provider call', async () => {
       const { user: admin, token } = await createVerifiedUser();
-      const { orgId, roleMap } = await createOrgWithAdmin(app, token);
+      const { orgId, roleMap } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
       await seedSubscription(orgId, admin.id, `sub_${Date.now()}_ra3`);
       const spy = mockProvider();
       const { user: member, token: memberToken } = await createVerifiedUser();

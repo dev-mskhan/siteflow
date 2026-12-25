@@ -81,7 +81,6 @@ export async function embedTexts(
   if (texts.length === 0) return [];
 
   const results: number[][] = new Array(texts.length);
-  let totalTokens = 0;
 
   for (let i = 0; i < texts.length; i += BATCH_SIZE) {
     const batch = texts.slice(i, i + BATCH_SIZE);

@@ -46,7 +46,7 @@ beforeEach(() => {
 
 async function createPastDueOrg(graceAgo: string | null = '2 days') {
   const { token, user } = await createVerifiedUser();
-  const { orgId } = await createOrgWithAdmin(app, token);
+  const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
   const subscriptionId = crypto.randomUUID();
   await getDb().execute(sql`
     INSERT INTO app.saas_subscriptions (

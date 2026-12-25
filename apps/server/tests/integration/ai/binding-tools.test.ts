@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { ToolApprovalService } from '../../../src/modules/ai/binding-tools/tool-approval.service.js';
 import { getDb } from '../../../src/lib/db/index.js';
-import { toolApprovals } from '@siteflow/database/schema';
+import { toolApprovals, organizations, users } from '@siteflow/database/schema';
 import { eq } from 'drizzle-orm';
 
 describe('Binding Tools Approval Gate Tests', () => {
@@ -11,8 +11,33 @@ describe('Binding Tools Approval Gate Tests', () => {
   const testUserId = '22222222-2222-2222-2222-222222222222';
   const db = getDb();
 
+  beforeAll(async () => {
+    await db
+      .insert(users)
+      .values({
+        id: testUserId,
+        email: 'binding-tools-test@example.com',
+        passwordHash: 'test-hash',
+        firstName: 'Binding',
+        status: 'ACTIVE',
+      })
+      .onConflictDoNothing();
+    await db
+      .insert(organizations)
+      .values({
+        id: testOrgId,
+        name: 'Binding Tools Test Org',
+        slug: 'binding-tools-test-org',
+        status: 'ACTIVE',
+        createdBy: testUserId,
+      })
+      .onConflictDoNothing();
+  });
+
   afterAll(async () => {
     await db.delete(toolApprovals).where(eq(toolApprovals.organizationId, testOrgId));
+    await db.delete(organizations).where(eq(organizations.id, testOrgId));
+    await db.delete(users).where(eq(users.id, testUserId));
   });
 
   it('should create approval request for send_message tool', async () => {

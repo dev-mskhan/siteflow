@@ -94,12 +94,18 @@ export interface StripeSdkClient {
     list(
       params: Stripe.SubscriptionListParams,
     ): Promise<{ data: StripeSubscriptionSnapshot[] }>;
-    retrieve(id: string): Promise<StripeSubscriptionSnapshot>;
+    retrieve(
+      id: string,
+      params?: Stripe.SubscriptionRetrieveParams,
+    ): Promise<StripeSubscriptionSnapshot>;
     update(
       id: string,
       params: Stripe.SubscriptionUpdateParams,
       options: Stripe.RequestOptions,
     ): Promise<StripeSubscriptionSnapshot>;
+  };
+  prices: {
+    list(params: Stripe.PriceListParams): Promise<{ data: Stripe.Price[] }>;
   };
   invoices: {
     retrieve(id: string): Promise<StripeInvoiceSnapshot>;

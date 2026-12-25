@@ -5,6 +5,8 @@ import { DocumentRepository } from '../../../src/modules/project/documents/docum
 import { DocumentService } from '../../../src/modules/project/documents/document.service.js';
 import { DocumentAccessDeniedError, DocumentNotFoundError } from '../../../src/modules/project/documents/document.errors.js';
 import { DOCUMENT_QUEUES } from '../../../src/modules/project/documents/document.jobs.js';
+import { entitlementService } from '../../../src/modules/billing/entitlement.service.js';
+import { APPROVED_LIMITS } from '@siteflow/shared';
 
 const { database } = vi.hoisted(() => ({
   database: { transaction: vi.fn() },
@@ -163,6 +165,15 @@ describe('DocumentService', () => {
       processingStatus: 'NOT_STARTED',
       checksum: null,
     });
+    vi.spyOn(entitlementService, 'resolveEffectiveLimits').mockResolvedValue({
+      state: 'ACTIVE',
+      planId: 'enterprise',
+      limits: APPROVED_LIMITS.enterprise,
+      subscription: null,
+      trial: null,
+      graceStartsAt: null,
+    });
+    vi.spyOn(DocumentRepository.prototype, 'getTotalStorageUsed').mockResolvedValue(0);
     vi.spyOn(DocumentRepository.prototype, 'findById').mockResolvedValue(pendingDocument);
     vi.spyOn(DocumentRepository.prototype, 'findByIdForUpdate').mockResolvedValue(pendingDocument);
     vi.spyOn(DocumentRepository.prototype, 'update').mockResolvedValue(

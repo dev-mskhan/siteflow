@@ -6,7 +6,7 @@ import { getDb } from '../../../src/lib/db/index.js';
 import { projects, roles } from '@siteflow/database/schema';
 import { eq } from 'drizzle-orm';
 import { serverEnv } from '../../../src/config/env.js';
-import { createVerifiedUser } from '../fixtures.js';
+import { createVerifiedUser, ensureEnterpriseSubscription } from '../fixtures.js';
 import { OrganizationService } from '../../../src/modules/organization/organization.service.js';
 import type { AgentRunStatus } from '../../../src/modules/ai/core/types.js';
 import type { FastifyInstance } from 'fastify';
@@ -49,6 +49,7 @@ export async function createOrgWithAiPermissions(
 
   const orgService = new OrganizationService();
   const org = await orgService.createOrganization(user.id, { name: orgName });
+  await ensureEnterpriseSubscription(org.id);
 
   const db = getDb();
   const orgRoles = await db

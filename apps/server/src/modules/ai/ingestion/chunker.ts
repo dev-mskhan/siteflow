@@ -18,7 +18,6 @@ const OVERLAP_SENTENCES = 2;
 // Handles Markdown #/##/### and common plain-text heading patterns.
 
 const HEADING_RE = /^(#{1,4})\s+(.+)$/m;
-const SECTION_SPLIT_RE = /^#{1,4}\s+.+$/m;
 
 function splitIntoSections(text: string): Array<{ heading: string; body: string }> {
   const lines = text.split('\n');

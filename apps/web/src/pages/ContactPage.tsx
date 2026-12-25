@@ -17,7 +17,9 @@ const contactFormSchema = z.object({
   companyName: z.string().min(2, 'Please enter your company or contracting firm name.'),
   companySize: z.string().min(1, 'Please select your approximate company size.'),
   country: z.string().min(1, 'Please select your operating country.'),
-  whatTheyWant: z.string().min(1, 'Please select how we can help you.'),
+  whatTheyWant: z.enum(['trial', 'demo', 'pricing', 'subcontractor', 'other'], {
+    errorMap: () => ({ message: 'Please select how we can help you.' }),
+  }),
   message: z.string().min(10, 'Please write at least one sentence about your current projects.'),
   honeyPot: z.string().max(0, 'Spam detected.'),
 });

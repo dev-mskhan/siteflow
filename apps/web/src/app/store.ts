@@ -56,6 +56,7 @@ const devPreloadedState = bypass
           updatedAt: '2024-01-01T00:00:00.000Z',
         },
         permissions: ROLE_PERMISSIONS['Organization Admin'] ?? [],
+        entitlements: null,
         isOrgInitialized: true,
         isOrgLoading: false,
       },

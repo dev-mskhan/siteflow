@@ -16,6 +16,7 @@ build/
 # Environment
 .env
 .env.local
+.env.prod
 .env.*.local
 
 # OS

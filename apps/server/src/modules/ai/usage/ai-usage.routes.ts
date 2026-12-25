@@ -39,7 +39,7 @@ export const aiUsageRoutes: FastifyPluginAsync = async (fastify) => {
       schema: getCurrentUsageSchemaDoc,
       preHandler: [requirePermission('ai.usage.read')],
     },
-    handleGetCurrentUsage,
+    handleGetCurrentUsage as any,
   );
 
   /**
@@ -53,6 +53,6 @@ export const aiUsageRoutes: FastifyPluginAsync = async (fastify) => {
       schema: getUsageHistorySchemaDoc,
       preHandler: [requirePermission('ai.usage.read')],
     },
-    handleGetUsageHistory,
+    handleGetUsageHistory as any,
   );
 };

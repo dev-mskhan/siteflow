@@ -81,7 +81,16 @@ export function checkEntitlementLimit(
   current: number,
   limits: PlanLimits,
 ): EntitlementCheckResult {
-  const limit = limits[dimension];
+  const limit = (limits as Partial<Record<EntitlementDimension, number>>)[dimension];
+
+  if (limit === undefined) {
+    return {
+      allowed: true,
+      reason: 'ALLOWED',
+      message: 'Within approved entitlement limit',
+      current,
+    };
+  }
 
   if (current >= limit) {
     return {

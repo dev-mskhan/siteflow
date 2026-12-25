@@ -3,10 +3,8 @@
 // Enforces monthly AI token limits based on subscription billing cycles.
 
 import { createLogger } from '@siteflow/observability/server';
-import { AiUsageRepository, type MonthlyUsageSummary } from './ai-usage.repository.js';
-import { EntitlementService } from '../../billing/entitlement.service.js';
-import { APPROVED_LIMITS, type PlanLimits } from '@siteflow/shared';
-import { Decimal } from 'decimal.js';
+import type { AiUsageRepository } from './ai-usage.repository.js';
+import type { EntitlementService } from '../../billing/entitlement.service.js';
 
 const logger = createLogger({ name: 'ai-usage-service' });
 
@@ -107,7 +105,6 @@ export class AiUsageService {
     }
 
     // Q4 Decision: Allow AI during grace period (even if PAST_DUE)
-    const isInGrace = entitlement.state === 'PAST_DUE' && entitlement.graceStartsAt;
     const allowedStates = ['TRIALING', 'ACTIVE', 'PAST_DUE'];
 
     if (!allowedStates.includes(entitlement.state)) {

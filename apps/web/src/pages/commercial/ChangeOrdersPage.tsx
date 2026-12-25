@@ -94,8 +94,11 @@ export const ChangeOrdersPage: React.FC = () => {
             {
               costCodeId: effectiveCostCodeId,
               description: description.trim() || title.trim(),
-              costDelta: costDelta.trim() || '0.00',
-              revenueDelta: '0.00',
+              quantity: '1',
+              unit: 'LS',
+              unitRate: costDelta.trim() || '0.00',
+              amount: costDelta.trim() || '0.00',
+              currencyCode: currency.toUpperCase(),
             },
           ],
         },

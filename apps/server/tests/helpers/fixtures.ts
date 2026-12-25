@@ -9,6 +9,7 @@ import {
   outboxEvents,
   permissions,
   rolePermissions,
+  saasSubscriptions,
 } from '@siteflow/database/schema';
 import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { createAccessToken } from '../../src/modules/auth/token.service.js';
@@ -81,6 +82,30 @@ export async function createUnverifiedUser(email?: string) {
 }
 
 /**
+ * Provisions an active enterprise subscription for an organization in tests.
+ */
+export async function ensureEnterpriseSubscription(orgId: string): Promise<void> {
+  const db = getDb();
+  const now = new Date();
+  const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  await db
+    .insert(saasSubscriptions)
+    .values({
+      id: crypto.randomUUID(),
+      organizationId: orgId,
+      planId: 'enterprise',
+      priceVersionId: 'ent_month_v1',
+      interval: 'month',
+      status: 'ACTIVE',
+      isCurrent: true,
+      currentPeriodStart: now,
+      currentPeriodEnd: periodEnd,
+      cancelAtPeriodEnd: false,
+    })
+    .onConflictDoNothing();
+}
+
+/**
  * Creates an org via API, returns orgId + all role IDs (as a Map<name, id>) + admin membership ID.
  * Requires a verified-user token with at least 1 org slot remaining.
  */
@@ -88,6 +113,7 @@ export async function createOrgWithAdmin(
   app: FastifyInstance,
   adminToken: string,
   name?: string,
+  options?: { withSubscription?: boolean },
 ) {
   const db = getDb();
   const orgName = name ?? `Org ${crypto.randomUUID().slice(0, 8)}`;
@@ -104,6 +130,10 @@ export async function createOrgWithAdmin(
   }
   const orgId = res.json<ApiSuccessResponse<{ organization: OrgDTO }>>().data
     .organization.id;
+
+  if (options?.withSubscription !== false) {
+    await ensureEnterpriseSubscription(orgId);
+  }
 
   const orgRoles = await db
     .select()

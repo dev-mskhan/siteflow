@@ -88,7 +88,7 @@ export const RegisterPage: React.FC = () => {
       if (inviteToken) {
         const result = await registerWithInvitation({
           token: inviteToken,
-          body: data,
+          body: { ...data, lastName: data.lastName ?? '' },
         }).unwrap();
         sessionStorage.removeItem('pendingInviteToken');
         dispatch(authUserLoaded(result.user));

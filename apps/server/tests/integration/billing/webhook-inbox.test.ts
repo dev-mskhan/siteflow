@@ -189,7 +189,7 @@ describe('Stripe webhook durable inbox (10-07)', () => {
 describe('Stripe webhook recovery and reconciliation (10-14)', () => {
   async function createOrganization() {
     const { token } = await createVerifiedUser();
-    const { orgId } = await createOrgWithAdmin(app, token);
+    const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
     return orgId;
   }
 

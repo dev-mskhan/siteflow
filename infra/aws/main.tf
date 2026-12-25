@@ -28,6 +28,20 @@ resource "aws_s3_bucket" "b" {
   for_each = toset(["web", "documents", "audio", "ops"])
   bucket   = "siteflow-${each.key}-${local.account}"
 }
+resource "aws_iam_user" "storage" { name = "siteflow-storage" }
+resource "aws_iam_access_key" "storage" { user = aws_iam_user.storage.name }
+resource "aws_iam_user_policy" "storage" {
+  user = aws_iam_user.storage.name
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+        Resource = [for k in ["documents", "audio"] : "${aws_s3_bucket.b[k].arn}/*"] },
+      { Effect = "Allow", Action = ["s3:ListBucket", "s3:GetBucketLocation"],
+        Resource = [for k in ["documents", "audio"] : aws_s3_bucket.b[k].arn] }
+    ]
+  })
+}
 resource "aws_ecr_repository" "app" { name = "siteflow-server" }
 
 # ---- Firewalls: only the app can reach DB and Redis ----
@@ -292,6 +306,11 @@ locals {
     CORS_ORIGIN            = local.url
     GOOGLE_CALLBACK_URL    = "${local.url}/api/v1/auth/google/callback"
     MINIO_BUCKET_DOCUMENTS = aws_s3_bucket.b["documents"].bucket
+    MINIO_ENDPOINT         = "s3.ap-south-1.amazonaws.com"
+    MINIO_PORT             = "443"
+    MINIO_USE_SSL          = "true"
+    MINIO_ACCESS_KEY       = aws_iam_access_key.storage.id
+    MINIO_SECRET_KEY       = aws_iam_access_key.storage.secret
     OTEL_SDK_DISABLED      = "true"
   }
 }

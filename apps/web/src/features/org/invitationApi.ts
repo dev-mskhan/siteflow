@@ -20,7 +20,7 @@
  *   POST accept → authenticate only (no org context)
  */
 import { baseApi } from '../../services/baseApi';
-import type { UserDTO } from '../auth/authSlice';
+import type { UserDTO } from '@siteflow/shared';
 
 export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'EXPIRED' | 'CANCELLED';
 

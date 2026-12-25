@@ -148,12 +148,20 @@ export class SubscriptionLifecycleService {
     }
     const stripeSubscriptionId = this.requireProviderRef(current);
 
+    if (!targetPrice.stripeProductId) {
+      throw new Error(`Approved price version ${targetPrice.id} has no Stripe product mapping`);
+    }
+    const targetStripePriceId = await stripeAdapter.resolveActivePriceId(
+      targetPrice.stripeProductId,
+      interval,
+    );
+
     const snapshot = await stripeAdapter.retrieveSubscription(stripeSubscriptionId);
     const itemId = firstItemId(snapshot);
     await stripeAdapter.updateSubscription(
       stripeSubscriptionId,
       {
-        items: [{ id: itemId, price: targetPrice.stripePriceId }],
+        items: [{ id: itemId, price: targetStripePriceId }],
         proration_behavior: 'none',
       },
       `saas-lifecycle:downgrade:${current.id}:${planId}:${interval}`,
@@ -199,12 +207,20 @@ export class SubscriptionLifecycleService {
     }
     const stripeSubscriptionId = this.requireProviderRef(current);
 
+    if (!targetPrice.stripeProductId) {
+      throw new Error(`Approved price version ${targetPrice.id} has no Stripe product mapping`);
+    }
+    const targetStripePriceId = await stripeAdapter.resolveActivePriceId(
+      targetPrice.stripeProductId,
+      interval,
+    );
+
     const snapshot = await stripeAdapter.retrieveSubscription(stripeSubscriptionId);
     const itemId = firstItemId(snapshot);
     await stripeAdapter.updateSubscription(
       stripeSubscriptionId,
       {
-        items: [{ id: itemId, price: targetPrice.stripePriceId }],
+        items: [{ id: itemId, price: targetStripePriceId }],
         proration_behavior: 'create_prorations',
       },
       `saas-lifecycle:upgrade:${current.id}:${planId}:${interval}`,
@@ -219,7 +235,7 @@ export class SubscriptionLifecycleService {
           planId,
           interval,
           priceVersionId: targetVersion?.id ?? current.priceVersionId,
-          stripePriceId: targetPrice.stripePriceId,
+          stripePriceId: targetStripePriceId,
           scheduledPlanId: null,
         },
         tx,

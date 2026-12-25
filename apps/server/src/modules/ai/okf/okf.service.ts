@@ -1,5 +1,6 @@
 // apps/server/src/modules/ai/okf/okf.service.ts
 import { OkfRepository } from './okf.repository.js';
+import { generateId } from '../../../lib/id.js';
 import type { NewOkfPage, OkfPage } from '@siteflow/database/schema';
 
 export class OkfService {
@@ -19,6 +20,7 @@ export class OkfService {
     createdBy: string;
   }): Promise<OkfPage> {
     const newPage: NewOkfPage = {
+      id: generateId(),
       organizationId: data.organizationId,
       pagePath: data.pagePath,
       title: data.title,

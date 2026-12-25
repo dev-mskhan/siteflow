@@ -129,7 +129,7 @@ async function main() {
         organizationId: CONFIG.organizationId,
         projectId: CONFIG.projectId,
         agent: 'coordinator',
-        trigger: 'API',
+        trigger: 'USER',
         channel: 'api',
         input: { question: testCase.question },
         createdBy: CONFIG.userId,
@@ -139,8 +139,8 @@ async function main() {
       const run = await waitForRunCompletion(runService, runId, CONFIG.organizationId);
       const responseTime = Date.now() - testStart;
       
-      if (run.status === 'SUCCEEDED' && run.outputSnapshot) {
-        const output = run.outputSnapshot as CoordinatorOutput;
+      if (run.status === 'SUCCEEDED' && run.output) {
+        const output = run.output as CoordinatorOutput;
         const actualAgent = output.routedTo.agent;
         const isCorrect = actualAgent === testCase.expected_agent;
         
@@ -170,11 +170,11 @@ async function main() {
           status: run.status,
           difficulty: testCase.difficulty,
           category: testCase.category,
-          errorMessage: run.errorMessage ?? 'Unknown error',
+          errorMessage: (run as any).errorMessage ?? 'Unknown error',
           responseTime,
         });
         
-        console.log(`   ❌ Run failed: ${run.errorMessage ?? 'Unknown error'}`);
+        console.log(`   ❌ Run failed: ${(run as any).errorMessage ?? 'Unknown error'}`);
       }
       
       completed++;
@@ -250,7 +250,7 @@ async function waitForRunCompletion(
 function computeSummary(
   results: EvaluationResult[],
   targetAccuracy: number,
-  totalTimeMs: number,
+  _totalTimeMs: number,
 ): EvaluationSummary {
   const correctRoutings = results.filter(r => r.isCorrect).length;
   const incorrectRoutings = results.filter(r => !r.isCorrect && r.status === 'SUCCEEDED').length;

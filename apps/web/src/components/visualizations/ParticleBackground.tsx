@@ -1,13 +1,15 @@
 import React, { useCallback, useMemo } from 'react';
 import Particles from 'react-tsparticles';
-import type { Engine } from 'tsparticles';
+
+type ParticlesProps = React.ComponentProps<typeof Particles>;
+type ParticlesEngine = Parameters<NonNullable<ParticlesProps['init']>>[0];
 
 interface ParticleBackgroundProps {
   variant?: 'subtle' | 'connections' | 'floating';
 }
 
 export const ParticleBackground: React.FC<ParticleBackgroundProps> = ({ variant = 'subtle' }) => {
-  const particlesInit = useCallback(async (engine: Engine) => {
+  const particlesInit = useCallback(async (_engine: ParticlesEngine) => {
     // Load only slim bundle for performance
     // The engine is already initialized, we don't need to load additional features
   }, []);
@@ -61,6 +63,7 @@ export const ParticleBackground: React.FC<ParticleBackgroundProps> = ({ variant 
           },
           resize: {
             enable: true,
+            delay: 0,
           },
         },
         modes: {
@@ -104,7 +107,7 @@ export const ParticleBackground: React.FC<ParticleBackgroundProps> = ({ variant 
     <Particles
       id={`tsparticles-${variant}`}
       init={particlesInit}
-      options={particlesConfig}
+      options={particlesConfig as ParticlesProps['options']}
       className="absolute inset-0 pointer-events-none"
     />
   );

@@ -229,7 +229,7 @@ describe('Proposal and tender (integration)', () => {
       const res = await app.inject({
         method: 'POST',
         url: `${proposalPath()}/${proposalId}/submit`,
-        headers: { authorization: `****** },
+        headers: { authorization: `Bearer ${token}` },
         payload: { expectedVersion: version },
       });
       expect(res.statusCode).toBe(200);
@@ -237,7 +237,7 @@ describe('Proposal and tender (integration)', () => {
       const fetched = await app.inject({
         method: 'GET',
         url: `${proposalPath()}/${proposalId}`,
-        headers: { authorization: `****** },
+        headers: { authorization: `Bearer ${token}` },
       });
       const detail = fetched.json<Body>().data.proposal ?? fetched.json<Body>().data;
       expect(detail.status).toBe('PENDING_APPROVAL');
@@ -250,7 +250,7 @@ describe('Proposal and tender (integration)', () => {
       const res = await app.inject({
         method: 'POST',
         url: `${proposalPath()}/${proposalId}/submit`,
-        headers: { authorization: `****** },
+        headers: { authorization: `Bearer ${token}` },
         payload: { expectedVersion: 999 },
       });
       expect(res.statusCode).toBe(409);
@@ -264,7 +264,7 @@ describe('Proposal and tender (integration)', () => {
       const submitted = await app.inject({
         method: 'POST',
         url: `${proposalPath()}/${proposalId}/submit`,
-        headers: { authorization: `****** },
+        headers: { authorization: `Bearer ${token}` },
         payload: { expectedVersion: version },
       });
       expect(submitted.statusCode).toBe(200);
@@ -272,7 +272,7 @@ describe('Proposal and tender (integration)', () => {
       const approved = await app.inject({
         method: 'POST',
         url: `${proposalPath()}/${proposalId}/approve`,
-        headers: { authorization: `****** },
+        headers: { authorization: `Bearer ${token}` },
         payload: { expectedVersion: version + 1 },
       });
       expect(approved.statusCode).toBeGreaterThanOrEqual(400);
@@ -280,7 +280,7 @@ describe('Proposal and tender (integration)', () => {
       const fetched = await app.inject({
         method: 'GET',
         url: `${proposalPath()}/${proposalId}`,
-        headers: { authorization: `****** },
+        headers: { authorization: `Bearer ${token}` },
       });
       const detail = fetched.json<Body>().data.proposal ?? fetched.json<Body>().data;
       expect(detail.status).toBe('PENDING_APPROVAL');

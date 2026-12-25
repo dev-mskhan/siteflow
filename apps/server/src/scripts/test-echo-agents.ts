@@ -5,14 +5,10 @@
  * Uses real Gemini via gemini-web2api (OPENAI_BASE_URL) and real Langfuse tracing.
  *
  * Agents tested:
- *   1. echo          — baseline: reflect input, no LLM, all 3 channels (api / chat / voice)
+ *   1. echo          — baseline: reflect input, no LLM, api + chat channels
  *   2. echo-approval — BINDING tool + interrupt/resume flow
  *   3. echo-loop     — hard limits: maxSteps enforcement
  *   4. echo-slow     — timeout enforcement
- *
- * Voice test: synthesises a tiny PCM WAV in-memory (no external file needed),
- * posts it to the local Whisper STT container, then runs the echo agent on
- * the returned transcript via the conversation channel.
  *
  * Run:
  *   pnpm --filter @siteflow/server exec tsx src/scripts/test-echo-agents.ts
@@ -24,7 +20,6 @@ import { getAgent } from '../modules/ai/core/agent-registry.js';
 import { DEFAULT_RUN_LIMITS } from '../modules/ai/core/types.js';
 import { executeRun, resumeRun } from '../modules/ai/graph/runner.js';
 import { flushLangfuse } from '../modules/ai/observability/langfuse-client.js';
-import { getSttProvider } from '../modules/ai/voice/stt-factory.js';
 import { teardownCheckpointer } from '../modules/ai/graph/checkpointer.js';
 import { serverEnv } from '../config/env.js';
 
@@ -78,40 +73,6 @@ function ctx(agent: string, input: Record<string, unknown> = {}, overrides: Reco
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Minimal WAV generator (44-byte header + 16 kHz, 16-bit, mono, 1 second)
-// Whisper needs actual audio to produce a transcript; we encode a 440 Hz tone.
-// ─────────────────────────────────────────────────────────────────────────────
-
-function generateWavBuffer(durationSecs = 1.5, freq = 440, sampleRate = 16000): Buffer {
-  const numSamples = Math.floor(sampleRate * durationSecs);
-  const dataBytes   = numSamples * 2; // 16-bit = 2 bytes per sample
-  const buf         = Buffer.alloc(44 + dataBytes);
-
-  // RIFF header
-  buf.write('RIFF', 0);
-  buf.writeUInt32LE(36 + dataBytes, 4);
-  buf.write('WAVE', 8);
-  // fmt chunk
-  buf.write('fmt ', 12);
-  buf.writeUInt32LE(16, 16);           // chunk size
-  buf.writeUInt16LE(1, 20);            // PCM
-  buf.writeUInt16LE(1, 22);            // mono
-  buf.writeUInt32LE(sampleRate, 24);
-  buf.writeUInt32LE(sampleRate * 2, 28); // byte rate
-  buf.writeUInt16LE(2, 32);            // block align
-  buf.writeUInt16LE(16, 34);           // bits per sample
-  // data chunk
-  buf.write('data', 36);
-  buf.writeUInt32LE(dataBytes, 40);
-  // samples
-  for (let i = 0; i < numSamples; i++) {
-    const sample = Math.round(32767 * Math.sin((2 * Math.PI * freq * i) / sampleRate));
-    buf.writeInt16LE(sample, 44 + i * 2);
-  }
-  return buf;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Tests
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -150,52 +111,8 @@ async function testEchoChat() {
   }
 }
 
-async function testEchoVoice() {
-  header('3. Echo agent — Voice channel (WAV → Whisper STT → echo)');
-
-  // Step A: Transcribe the synthetic WAV via Whisper
-  let transcript: string;
-  try {
-    console.log('  Generating 1.5s 440 Hz WAV...');
-    const wav = generateWavBuffer(1.5, 440);
-
-    console.log(`  POSTing to Whisper STT at ${serverEnv.VOICESTUDIO_URL}...`);
-    const stt = getSttProvider();
-    const result = await stt.transcribe(wav, 'audio/wav', 'test_tone.wav');
-
-    transcript = result.text?.trim() ?? '';
-    console.log(`  Whisper transcript: "${transcript || '(empty — silent WAV is expected)'}"`);
-
-    // Whisper may return empty for a pure sine tone — that's OK.
-    // We test it anyway; the empty-transcript guard happens at the HTTP layer,
-    // not in the direct runner call.
-    if (transcript === '') {
-      transcript = '[sine tone — no speech]'; // inject synthetic text
-      ok('Whisper reachable (returned empty for pure tone — expected)', 'using synthetic fallback text');
-    } else {
-      ok(`Whisper transcribed: "${transcript.slice(0, 60)}"`);
-    }
-  } catch (err) {
-    fail('Whisper STT ping', err);
-    transcript = '[STT unavailable]';
-  }
-
-  // Step B: Run echo agent with voice channel + transcript as input
-  try {
-    const result = await executeRun(
-      ctx('echo', { transcript, channel: 'voice', source: 'whisper' }),
-    );
-
-    if (result.interrupted) throw new Error('unexpected interrupt');
-    ok('Echo agent ran with voice-channel input');
-    ok('Answer contains transcript', JSON.stringify(result.output.answer).includes('transcript') ? 'yes' : 'reflected as object');
-  } catch (err) {
-    fail('echo / voice', err);
-  }
-}
-
 async function testEchoApproval() {
-  header('4. Echo-Approval agent — interrupt + resume flow');
+  header('3. Echo-Approval agent — interrupt + resume flow');
 
   const runCtx = ctx('echo-approval', { amount: 500, action: 'pay_vendor' });
 
@@ -239,7 +156,7 @@ async function testEchoApproval() {
 }
 
 async function testEchoLoop() {
-  header('5. Echo-Loop agent — maxSteps hard limit (should fail with MaxStepsExceededError)');
+  header('4. Echo-Loop agent — maxSteps hard limit (should fail with MaxStepsExceededError)');
 
   try {
     await executeRun(ctx('echo-loop', { test: 'loop-limit' }));
@@ -257,7 +174,7 @@ async function testEchoLoop() {
 }
 
 async function testEchoSlow() {
-  header('6. Echo-Slow agent — timeout enforcement (expects RunTimeoutError)');
+  header('5. Echo-Slow agent — timeout enforcement (expects RunTimeoutError)');
 
   // Override timeout to 2 seconds for a fast test
   const slowCtx = buildRunContext(
@@ -273,8 +190,7 @@ async function testEchoSlow() {
       maxSteps: 20,
       maxToolCalls: 15,
       maxTokens: 50000,
-      timeoutMs: 2000,       // ← 2 s so the test is fast
-      dailyBudgetUsd: 5,
+      timeoutMs: 2000, // 2 s so the test is fast
     },
   );
 
@@ -297,7 +213,7 @@ async function testEchoSlow() {
 }
 
 async function testGeminiLlm() {
-  header('7. Real Gemini LLM connectivity (gemini-3.5-flash via gemini-web2api proxy)');
+  header('6. Real Gemini LLM connectivity (gemini-3.5-flash via gemini-web2api proxy)');
 
   try {
     const { createModel } = await import('../modules/ai/graph/model-factory.js');
@@ -342,12 +258,10 @@ console.log(`  LLM Base URL: ${serverEnv.OPENAI_BASE_URL ?? '(default OpenAI)'}`
 console.log(`  Cheap model : ${serverEnv.AI_MODEL_CHEAP}`);
 console.log(`  Strong model: ${serverEnv.AI_MODEL_STRONG}`);
 console.log(`  Langfuse    : ${serverEnv.LANGFUSE_HOST ?? 'disabled'}`);
-console.log(`  Whisper STT : ${serverEnv.VOICESTUDIO_URL ?? 'disabled'}`);
 console.log(`${BOLD}═══════════════════════════════════════════════════════${RESET}`);
 
 await testEchoApi();
 await testEchoChat();
-await testEchoVoice();
 await testEchoApproval();
 await testEchoLoop();
 await testEchoSlow();

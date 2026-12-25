@@ -1,9 +1,7 @@
 // apps/server/src/modules/ai/vision/photo-classifier.service.ts
-import OpenAI from 'openai';
 import { z } from 'zod';
-import { env } from '@siteflow/env/server';
-
-const openai = new OpenAI({ apiKey: env.OPENAI_API_KEY });
+import { HumanMessage } from '@langchain/core/messages';
+import { createModel } from '../graph/model-factory.js';
 
 export const PhotoCategorySchema = z.enum([
   'PROGRESS',
@@ -36,53 +34,34 @@ export type PhotoAnalysis = z.infer<typeof PhotoAnalysisSchema>;
 
 export class PhotoClassifierService {
   async analyzePhoto(imageBase64: string): Promise<PhotoAnalysis> {
-    const prompt = `Analyze this construction site photo. Return JSON with:
-- category: one of PROGRESS, DEFICIENCY, SAFETY_ISSUE, MATERIAL_DELIVERY, EQUIPMENT, OTHER
-- description: detailed description of what's in the photo (50-200 words)
-- suggestedTags: array of relevant tags (max 10)
-- confidence: your confidence in the classification (0-1)
-- detectedIssues: array of issues if any (type: SAFETY|QUALITY|MATERIAL|NONE, severity: LOW|MEDIUM|HIGH|CRITICAL, description)
+    const model = createModel('cheap', { temperature: 0.3 });
+    const structured = model.withStructuredOutput(PhotoAnalysisSchema);
 
-Return ONLY valid JSON, no markdown formatting.`;
+    const prompt = `Analyze this construction site photo. Classify it and describe what you see. Identify any safety, quality, or material issues present.`;
 
-    const response = await openai.chat.completions.create({
-      model: 'gpt-4o-mini',
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: prompt },
-            {
-              type: 'image_url',
-              image_url: { url: `data:image/jpeg;base64,${imageBase64}` },
-            },
-          ],
-        },
-      ],
-      max_tokens: 800,
-      temperature: 0.3,
-    });
+    const result = await structured.invoke([
+      new HumanMessage({
+        content: [
+          { type: 'text', text: prompt },
+          {
+            type: 'image_url',
+            image_url: { url: `data:image/jpeg;base64,${imageBase64}` },
+          },
+        ],
+      }),
+    ]);
 
-    const content = response.choices[0]?.message?.content;
-    if (!content) {
-      throw new Error('No response from OpenAI Vision API');
-    }
-
-    // Parse JSON response
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      throw new Error('Could not extract JSON from response');
-    }
-
-    const parsed = JSON.parse(jsonMatch[0]);
-    return PhotoAnalysisSchema.parse(parsed);
+    return PhotoAnalysisSchema.parse(result);
   }
 
-  generateFieldLogDraft(analysis: PhotoAnalysis, metadata: {
-    location: string;
-    timestamp: Date;
-    uploadedBy: string;
-  }): {
+  generateFieldLogDraft(
+    analysis: PhotoAnalysis,
+    metadata: {
+      location: string;
+      timestamp: Date;
+      uploadedBy: string;
+    }
+  ): {
     title: string;
     description: string;
     category: PhotoCategory;

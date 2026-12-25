@@ -20,10 +20,10 @@ export const NOTIFICATION_PREFERENCE_OPTIONS: NotificationPreferenceOption[] = [
       'IN_APP',
       'REALTIME',
       ...(EMAIL_EVENT_TYPES.has(eventType) ? (['EMAIL'] as const) : []),
-    ],
+    ] as PreferenceChannel[],
   })),
   {
     eventType: 'billing.grace_reminder',
-    channels: ['EMAIL'],
+    channels: ['EMAIL'] as PreferenceChannel[],
   },
 ];

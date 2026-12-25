@@ -6,10 +6,10 @@
 
 import { StateGraph, Annotation, END, messagesStateReducer } from '@langchain/langgraph';
 import { ToolNode } from '@langchain/langgraph/prebuilt';
-import { HumanMessage, SystemMessage, AIMessage } from '@langchain/core/messages';
+import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
-import type { BaseMessage } from '@langchain/core/messages';
+import type { BaseMessage, AIMessage } from '@langchain/core/messages';
 import { createModel } from '../../graph/model-factory.js';
 import { getAgent } from '../../core/agent-registry.js';
 import { reportsOutputSchema } from './output.schema.js';

@@ -1,6 +1,6 @@
 import { createLogger } from '@siteflow/observability/server';
-import { ContactRepository } from './contact.repository.js';
-import { EmailService } from '../../lib/email/email.service.js';
+import type { ContactRepository } from './contact.repository.js';
+import type { EmailService } from '../../lib/email/email.service.js';
 import { generateId } from '../../lib/id.js';
 import type { NewContactRequest, ContactRequest } from '@siteflow/database';
 import { serverEnv } from '../../config/env.js';

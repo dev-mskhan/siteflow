@@ -50,7 +50,7 @@ const EstimatingBoqState = Annotation.Root({
 
 function validateDraftLines(
   draft: EstimatingBoqOutput['draft'],
-  agentName: string,
+  _agentName: string,
 ): EstimatingBoqOutput['validationIssues'] {
   const issues: EstimatingBoqOutput['validationIssues'] = [];
 

@@ -74,19 +74,19 @@ describe('checkEntitlementLimit — approved limit boundary decisions', () => {
     expect(APPROVED_LIMITS.starter.activeProjects).toBe(3);
     expect(APPROVED_LIMITS.starter.teamMembers).toBe(10);
     expect(APPROVED_LIMITS.starter.storageGb).toBe(50);
-    expect(APPROVED_LIMITS.starter.apiCallsMonthly).toBe(5000);
+    expect(APPROVED_LIMITS.starter.aiTokensMonthly).toBe(100_000);
 
     // Professional limits
     expect(APPROVED_LIMITS.professional.activeProjects).toBe(15);
     expect(APPROVED_LIMITS.professional.teamMembers).toBe(50);
     expect(APPROVED_LIMITS.professional.storageGb).toBe(250);
-    expect(APPROVED_LIMITS.professional.apiCallsMonthly).toBe(25000);
+    expect(APPROVED_LIMITS.professional.aiTokensMonthly).toBe(500_000);
 
     // Enterprise limits
     expect(APPROVED_LIMITS.enterprise.activeProjects).toBe(100);
     expect(APPROVED_LIMITS.enterprise.teamMembers).toBe(500);
     expect(APPROVED_LIMITS.enterprise.storageGb).toBe(1000);
-    expect(APPROVED_LIMITS.enterprise.apiCallsMonthly).toBe(100000);
+    expect(APPROVED_LIMITS.enterprise.aiTokensMonthly).toBe(2_000_000);
   });
 });
 

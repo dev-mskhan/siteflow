@@ -479,9 +479,9 @@ async function checkUsageNotifications(organizationId: string): Promise<void> {
     
     const notificationsService = new AiUsageNotificationsService(
       new AiUsageService(new AiUsageRepository(), new EntitlementService()),
+      logger,
       new AiUsageRepository(),
       new EmailService(),
-      logger,
     );
 
     await notificationsService.checkAndNotify(organizationId, organizationName);

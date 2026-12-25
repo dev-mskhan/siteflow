@@ -151,7 +151,7 @@ describe('cost-financial ChatOpenAI contract', () => {
     const graph = buildCostFinancialGraph(ctx, new UsageAccumulator(ctx)).compile();
     const result = await graph.invoke({ input: ctx.input });
 
-    expect(selectedTier).toBe('cheap');
+    expect(selectedTier).toBe('balanced');
     expect(mocks.executeTool).toHaveBeenCalledWith(
       'get_financial_summary',
       { projectId: 'project-contract' },

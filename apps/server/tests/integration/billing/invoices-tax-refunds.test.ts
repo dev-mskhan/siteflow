@@ -49,7 +49,7 @@ describe('SaaS invoice and payment-attempt persistence (10-08)', () => {
 
   async function createMappedSubscription() {
     const { token } = await createVerifiedUser();
-    const { orgId } = await createOrgWithAdmin(app, token);
+    const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
     const customerId = `cus_invoice_${crypto.randomUUID()}`;
     const subscriptionId = `sub_invoice_${crypto.randomUUID()}`;
     await getDb().execute(sql`
@@ -488,7 +488,7 @@ describe('SaaS billing history API (10-15)', () => {
 
   it('returns only the authorized tenant SaaS history within the requested bound', async () => {
     const admin = await createVerifiedUser();
-    const { orgId, roleMap } = await createOrgWithAdmin(app, admin.token);
+    const { orgId, roleMap } = await createOrgWithAdmin(app, admin.token, undefined, { withSubscription: false });
     const finance = await createVerifiedUser();
     await addMemberDirectly(orgId, finance.user.id, roleMap.get('Finance')!);
 
@@ -501,7 +501,7 @@ describe('SaaS billing history API (10-15)', () => {
       createdAt: new Date(),
     });
     const foreignAdmin = await createVerifiedUser();
-    const foreignOrg = await createOrgWithAdmin(app, foreignAdmin.token);
+    const foreignOrg = await createOrgWithAdmin(app, foreignAdmin.token, undefined, { withSubscription: false });
     await insertInvoice({
       organizationId: foreignOrg.orgId,
       createdAt: new Date(Date.now() + 60_000),
@@ -560,7 +560,7 @@ describe('SaaS billing history API (10-15)', () => {
 
   it('denies unauthenticated and authenticated members without billing:read', async () => {
     const admin = await createVerifiedUser();
-    const { orgId, roleMap } = await createOrgWithAdmin(app, admin.token);
+    const { orgId, roleMap } = await createOrgWithAdmin(app, admin.token, undefined, { withSubscription: false });
     const projectManager = await createVerifiedUser();
     await addMemberDirectly(
       orgId,
@@ -582,7 +582,7 @@ describe('SaaS billing history API (10-15)', () => {
 
   it('denies a billing member from reading another organization history', async () => {
     const adminA = await createVerifiedUser();
-    const orgA = await createOrgWithAdmin(app, adminA.token);
+    const orgA = await createOrgWithAdmin(app, adminA.token, undefined, { withSubscription: false });
     const finance = await createVerifiedUser();
     await addMemberDirectly(
       orgA.orgId,
@@ -590,7 +590,7 @@ describe('SaaS billing history API (10-15)', () => {
       orgA.roleMap.get('Finance')!,
     );
     const adminB = await createVerifiedUser();
-    const orgB = await createOrgWithAdmin(app, adminB.token);
+    const orgB = await createOrgWithAdmin(app, adminB.token, undefined, { withSubscription: false });
 
     const response = await app.inject({
       method: 'GET',
@@ -603,7 +603,7 @@ describe('SaaS billing history API (10-15)', () => {
 
   it('rejects limits above the public maximum', async () => {
     const admin = await createVerifiedUser();
-    const organization = await createOrgWithAdmin(app, admin.token);
+    const organization = await createOrgWithAdmin(app, admin.token, undefined, { withSubscription: false });
 
     const response = await app.inject({
       method: 'GET',
@@ -618,7 +618,7 @@ describe('SaaS billing history API (10-15)', () => {
 describe('Verified provider refund history (10-17)', () => {
   async function createTenantWithInvoice() {
     const { token } = await createVerifiedUser();
-    const { orgId } = await createOrgWithAdmin(app, token);
+    const { orgId } = await createOrgWithAdmin(app, token, undefined, { withSubscription: false });
     const customerId = `cus_refund_${crypto.randomUUID()}`;
     const subscriptionId = `sub_refund_${crypto.randomUUID()}`;
     const invoiceId = `in_refund_${crypto.randomUUID()}`;

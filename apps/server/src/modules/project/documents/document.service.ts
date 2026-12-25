@@ -256,11 +256,11 @@ export class DocumentService {
     // Check storage limit before completing upload
     const entitlement = await entitlementService.resolveEffectiveLimits(organizationId);
     if (!entitlement.limits) {
-      throw new EntitlementError(
-        'NO_ACTIVE_SUBSCRIPTION',
-        'No active subscription or trial found',
-        { upgradeUrl: '/billing/plans' },
-      );
+      throw new EntitlementError({
+        entitlementCode: 'NO_ENTITLEMENT',
+        message: 'No active subscription or trial found',
+        metadata: { upgradeUrl: '/billing/plans' },
+      });
     }
     const limits = entitlement.limits;
     const currentUsageBytes = await this.repo.getTotalStorageUsed(this.db, organizationId);
@@ -268,17 +268,20 @@ export class DocumentService {
     const limitBytes = limits.storageGb * 1024 * 1024 * 1024;
 
     if (newUsageBytes > limitBytes) {
-      throw new EntitlementError(
-        'LIMIT_EXCEEDED',
-        `Storage limit of ${limits.storageGb}GB exceeded. Current usage: ${(currentUsageBytes / (1024 * 1024 * 1024)).toFixed(2)}GB, attempted upload: ${(existing.fileSize / (1024 * 1024 * 1024)).toFixed(2)}GB`,
-        {
+      throw new EntitlementError({
+        entitlementCode: 'LIMIT_EXCEEDED',
+        dimension: 'storageGb',
+        current: currentUsageBytes,
+        limit: limitBytes,
+        message: `Storage limit of ${limits.storageGb}GB exceeded. Current usage: ${(currentUsageBytes / (1024 * 1024 * 1024)).toFixed(2)}GB, attempted upload: ${(existing.fileSize / (1024 * 1024 * 1024)).toFixed(2)}GB`,
+        metadata: {
           limit: 'storageGb',
           current: currentUsageBytes,
           attempted: newUsageBytes,
           max: limitBytes,
           upgradeUrl: '/billing/plans',
         },
-      );
+      });
     }
 
     return this.db.transaction(async (tx) => {

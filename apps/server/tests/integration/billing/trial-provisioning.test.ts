@@ -25,7 +25,7 @@ describe('SaaS Billing — Trial Provisioning Integration (10-04 Tracer)', () =>
 
   it('provisions a 14-day no-card trial for an organization and persists in PostgreSQL with audit log', async () => {
     const { user: admin, token: adminToken } = await createVerifiedUser();
-    const { orgId } = await createOrgWithAdmin(app, adminToken);
+    const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
     const res = await app.inject({
       method: 'POST',
@@ -37,7 +37,7 @@ describe('SaaS Billing — Trial Provisioning Integration (10-04 Tracer)', () =>
     const body = res.json();
     expect(body.success).toBe(true);
     expect(body.data.trial.organizationId).toBe(orgId);
-    expect(body.data.trial.tier).toBe('Professional');
+    expect(body.data.trial.tier).toBe('Trial');
     expect(body.data.trial.status).toBe('ACTIVE');
 
     const startedAt = new Date(body.data.trial.startedAt);
@@ -71,7 +71,7 @@ describe('SaaS Billing — Trial Provisioning Integration (10-04 Tracer)', () =>
 
   it('repeating trial provisioning for the same organization is idempotent and returns existing trial', async () => {
     const { user: admin, token: adminToken } = await createVerifiedUser();
-    const { orgId } = await createOrgWithAdmin(app, adminToken);
+    const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
     const res1 = await app.inject({
       method: 'POST',
@@ -97,7 +97,7 @@ describe('SaaS Billing — Trial Provisioning Integration (10-04 Tracer)', () =>
 
   it('allows reading trial status through GET route for authorized organization admin', async () => {
     const { user: admin, token: adminToken } = await createVerifiedUser();
-    const { orgId } = await createOrgWithAdmin(app, adminToken);
+    const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
     await app.inject({
       method: 'POST',
@@ -120,7 +120,7 @@ describe('SaaS Billing — Trial Provisioning Integration (10-04 Tracer)', () =>
 
   it('denies unauthenticated requests before any database writes', async () => {
     const { user: admin, token: adminToken } = await createVerifiedUser();
-    const { orgId } = await createOrgWithAdmin(app, adminToken);
+    const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
     const res = await app.inject({
       method: 'POST',
@@ -135,7 +135,7 @@ describe('SaaS Billing — Trial Provisioning Integration (10-04 Tracer)', () =>
 
   it('denies users with insufficient permission (non-admin member without billing:manage)', async () => {
     const { user: admin, token: adminToken } = await createVerifiedUser();
-    const { orgId, roleMap } = await createOrgWithAdmin(app, adminToken);
+    const { orgId, roleMap } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
     // Create a regular member with Subcontractor role (lacks billing:manage)
     const { user: memberUser, token: memberToken } = await createVerifiedUser();
@@ -164,10 +164,10 @@ describe('SaaS Billing — Trial Provisioning Integration (10-04 Tracer)', () =>
 
   it('denies cross-tenant trial access (Org A member cannot access Org B trial)', async () => {
     const { user: adminA, token: tokenA } = await createVerifiedUser();
-    const { orgId: orgIdA } = await createOrgWithAdmin(app, tokenA);
+    const { orgId: orgIdA } = await createOrgWithAdmin(app, tokenA, undefined, { withSubscription: false });
 
     const { user: adminB, token: tokenB } = await createVerifiedUser();
-    const { orgId: orgIdB } = await createOrgWithAdmin(app, tokenB);
+    const { orgId: orgIdB } = await createOrgWithAdmin(app, tokenB, undefined, { withSubscription: false });
 
     // Provision Org A trial
     await app.inject({
@@ -187,7 +187,7 @@ describe('SaaS Billing — Trial Provisioning Integration (10-04 Tracer)', () =>
 
   it('handles concurrent duplicate trial requests safely, producing exactly one persisted trial', async () => {
     const { user: admin, token: adminToken } = await createVerifiedUser();
-    const { orgId } = await createOrgWithAdmin(app, adminToken);
+    const { orgId } = await createOrgWithAdmin(app, adminToken, undefined, { withSubscription: false });
 
     const [res1, res2] = await Promise.all([
       app.inject({

@@ -19,7 +19,10 @@ export async function processOperationsRemindersJob(
   data: OperationsRemindersJobData = {},
   service = operationsRemindersService,
 ): Promise<{ rfiCount: number; docCount: number }> {
-  if (data.organizationId) {
+  if (data.organizationId !== undefined) {
+    if (!data.organizationId.trim()) {
+      throw new Error('organizationId is required');
+    }
     logger.info({ organizationId: data.organizationId }, 'Running operations reminders scan worker job');
     const rfiCount = await service.scanOverdueRFIs(data.organizationId);
     const docCount = await service.scanExpiringDocuments(data.organizationId);

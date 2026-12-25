@@ -672,6 +672,7 @@ export interface BoqMapItemInput {
 }
 
 export interface BoqImportCommitInput {
-  importKey: string;
-  mappings?: Record<string, BoqMapItemInput>;
+  importId: string;
+  csvText: string;
+  expectedVersion: number;
 }
