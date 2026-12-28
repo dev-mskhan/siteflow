@@ -78,10 +78,22 @@ resource "aws_codepipeline" "app" {
   role_arn       = aws_iam_role.ci["pipe"].arn
   pipeline_type  = "V2"
   execution_mode = "QUEUED"
+
   artifact_store {
     location = aws_s3_bucket.b["ops"].bucket
     type     = "S3"
   }
+
+  trigger {
+    provider_type = "CodeStarSourceConnection"
+    git_configuration {
+      source_action_name = "GitHub"
+      push {
+        branches { includes = ["main"] }
+      }
+    }
+  }
+
   stage {
     name = "Source"
     action {
@@ -95,9 +107,11 @@ resource "aws_codepipeline" "app" {
         ConnectionArn    = aws_codestarconnections_connection.gh.arn
         FullRepositoryId = var.github_repo
         BranchName       = "main"
+        DetectChanges    = "true"
       }
     }
   }
+
   stage {
     name = "Deploy"
     action {
