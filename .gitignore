@@ -50,3 +50,10 @@ apps/web/playwright-report/
 apps/web/e2e/.auth/
 scripts/
 siteflow-backend-server-key-pair.pem
+.terraform/
+# Terraform sensitive files
+**/*.tfstate
+**/*.tfstate.*
+**/.terraform/
+**/*.tfvars
+**/*.tfvars.json

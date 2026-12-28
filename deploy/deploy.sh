@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd /opt/siteflow
-export AWS_DEFAULT_REGION=ap-south-1
+export AWS_DEFAULT_REGION=ap-southeast-2
 IMAGE=$1
 
 # certificate that proves we're really talking to our RDS

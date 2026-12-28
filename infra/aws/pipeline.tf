@@ -25,7 +25,7 @@ resource "aws_iam_role_policy" "build" {
         Resource = flatten([for k in ["web", "ops"] : [aws_s3_bucket.b[k].arn, "${aws_s3_bucket.b[k].arn}/*"]]) },
       { Effect = "Allow", Action = "cloudfront:CreateInvalidation", Resource = aws_cloudfront_distribution.site.arn },
       { Effect = "Allow", Action = "ssm:SendCommand",
-        Resource = [aws_instance.app.arn, "arn:aws:ssm:ap-south-1::document/AWS-RunShellScript"] },
+        Resource = [aws_instance.app.arn, "arn:aws:ssm:ap-southeast-2::document/AWS-RunShellScript"] },
       { Effect = "Allow", Action = "ssm:GetCommandInvocation", Resource = "*" }
     ]
   })

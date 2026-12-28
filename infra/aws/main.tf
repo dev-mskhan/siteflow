@@ -4,7 +4,7 @@ terraform {
     random = { source = "hashicorp/random", version = "~> 3.0" }
   }
 }
-provider "aws" { region = "ap-south-1" }
+provider "aws" { region = "ap-southeast-2" }
 
 variable "github_repo" { type = string } # "username/repo"
 
@@ -18,7 +18,7 @@ data "aws_subnets" "all" {
 }
 data "aws_subnet" "app" {
   vpc_id            = data.aws_vpc.default.id
-  availability_zone = "ap-south-1a"
+  availability_zone = "ap-southeast-2a"
   default_for_az    = true
 }
 locals { account = data.aws_caller_identity.me.account_id }
@@ -156,7 +156,7 @@ resource "aws_iam_role_policy" "app" {
       { Effect = "Allow", Action = "s3:ListBucket",
         Resource = [for k in ["documents", "audio", "ops"] : aws_s3_bucket.b[k].arn] },
       { Effect = "Allow", Action = "ssm:GetParametersByPath",
-        Resource = "arn:aws:ssm:ap-south-1:${local.account}:parameter/siteflow/prod*" }
+        Resource = "arn:aws:ssm:ap-southeast-2:${local.account}:parameter/siteflow/prod*" }
     ]
   })
 }
@@ -297,7 +297,7 @@ locals {
     NODE_ENV               = "production"
     PORT                   = "3000"
     HOST                   = "0.0.0.0"
-    AWS_REGION             = "ap-south-1"
+    AWS_REGION             = "ap-southeast-2"
     DATABASE_URL           = "postgres://siteflow:${random_password.p["db"].result}@${aws_db_instance.db.address}:5432/siteflow?sslmode=verify-full"
     REDIS_URL              = "rediss://${aws_elasticache_replication_group.r.primary_endpoint_address}:6379"
     JWT_SECRET             = random_password.p["jwt"].result
@@ -306,7 +306,7 @@ locals {
     CORS_ORIGIN            = local.url
     GOOGLE_CALLBACK_URL    = "${local.url}/api/v1/auth/google/callback"
     MINIO_BUCKET_DOCUMENTS = aws_s3_bucket.b["documents"].bucket
-    MINIO_ENDPOINT         = "s3.ap-south-1.amazonaws.com"
+    MINIO_ENDPOINT         = "s3.ap-southeast-2.amazonaws.com"
     MINIO_PORT             = "443"
     MINIO_USE_SSL          = "true"
     MINIO_ACCESS_KEY       = aws_iam_access_key.storage.id
