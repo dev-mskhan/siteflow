@@ -32,7 +32,9 @@ CMD ["pnpm", "--filter", "@siteflow/server", "dev"]
 FROM builder AS pruned
 RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
  && CI=true pnpm install --prod --frozen-lockfile --filter=@siteflow/server...
-
+# ---- MIGRATE: has the dev tools, runs once per deploy ----
+FROM builder AS migrate
+CMD ["pnpm", "--filter", "@siteflow/database", "run", "db:migrate"]
 # ---- PROD: keep LAST so it's the default ----
 FROM base AS prod
 ENV NODE_ENV=production

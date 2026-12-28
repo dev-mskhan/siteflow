@@ -1,4 +1,7 @@
 version: 0.2
+env:
+  variables:
+    COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 phases:
   install:
     runtime-versions:
@@ -11,9 +14,12 @@ phases:
         aws ecr get-login-password | docker login -u AWS --password-stdin ${ECR%/*}
         docker build -f apps/server/Dockerfile -t $ECR:$TAG .
         docker push $ECR:$TAG
-
-        npm ci
-        VITE_API_URL=/api/v1 npm run build
+        docker build --target migrate -f apps/server/Dockerfile -t $ECR:$TAG-migrate .
+        docker push $ECR:$TAG-migrate
+        corepack enable
+        corepack prepare pnpm@9.12.0 --activate
+        pnpm install --frozen-lockfile
+        VITE_API_URL=/api/v1 pnpm turbo run build --filter=./apps/web...
         aws s3 sync apps/web/dist s3://$WEB_BUCKET --delete
         aws cloudfront create-invalidation --distribution-id $CDN_ID --paths "/*"
 
