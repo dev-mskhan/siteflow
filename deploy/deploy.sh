@@ -17,18 +17,20 @@ echo "APP_IMAGE=$IMAGE" >> .env
 REGISTRY=${IMAGE%%/*}
 aws ecr get-login-password | docker login -u AWS --password-stdin $REGISTRY
 
-# first deploy only: prepare the database
+# first deploy only: prepare the database (extensions)
 if [ ! -f .db_ready ]; then
   docker run --rm --env-file .env -e PGSSLROOTCERT=/rds.pem \
     -v "$PWD/rds.pem:/rds.pem:ro" -v "$PWD/init.sql:/init.sql:ro" \
     pgvector/pgvector:pg17 sh -c 'psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f /init.sql'
   touch .db_ready
-  echo "Running database migrations..."
-  docker run --rm --env-file .env \
-    -e NODE_EXTRA_CA_CERTS=/certs/rds.pem \
-    -v "$PWD/rds.pem:/certs/rds.pem:ro" \
-    "$IMAGE-migrate"
 fi
+
+# every deploy: apply any new migrations
+echo "Running database migrations..."
+docker run --rm --env-file .env \
+  -e NODE_EXTRA_CA_CERTS=/certs/rds.pem \
+  -v "$PWD/rds.pem:/certs/rds.pem:ro" \
+  "$IMAGE-migrate"
 
 docker compose -f compose.prod.yml pull
 docker compose -f compose.prod.yml up -d
